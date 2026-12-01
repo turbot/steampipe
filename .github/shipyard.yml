@@ -1,0 +1,52 @@
+# How Steampipe releases, through the shared router (.github/workflows/shipyard-release.yml). It is a Go CLI: the merge of the
+# approved release PR builds it, tags it, publishes the GitHub Release with its files, writes the Homebrew formula and the
+# steampipe.io changelog page, and starts the Linux distro test. The build is goreleaser on the runner, with no cgo:
+# .goreleaser.yml makes the darwin .zip and linux .tar.gz archives and, through nfpm, the linux .deb and .rpm packages, and the
+# Release carries every file checksums.txt lists, and checksums.txt.
+kind: go-cli
+cadence: weekly
+product: Steampipe
+# The tap (turbot/homebrew-tap), the formula (steampipe), the license and the archive names (steampipe_<os>_<arch>.zip on darwin,
+# .tar.gz on linux, read from .goreleaser.yml) are the defaults. The description and homepage are the formula's own, not the
+# repo's on GitHub.
+homebrew:
+  versioned: true
+  desc: Steampipe exposes APIs and services as a high-performance relational database, giving you the ability to write SQL-based queries to explore, assess and report on dynamic data.
+  homepage: https://steampipe.io/
+ask:
+  channel: "#steampipe"
+announce:
+  page:
+    repo: turbot/steampipe.io
+    path: content/changelog/steampipe-cli-v{dashed}.md
+    frontMatter:
+      title: "{title}"
+      publishedAt: "{date}"
+      permalink: steampipe-cli-v{dashed}
+      tags: cli
+# The install test on four Linux distros, started on develop with the release tag once the Release is published.
+afterShip:
+  - 12-test-post-release-linux-distros.yaml
+notShipped:
+  - .ai/
+  - .claude/
+  - .github/
+  - design/
+  - tests/
+  - "**/*_test.go"
+  - "**/testdata/"
+  - .acceptance.goreleaser.yml
+  - .golangci.yml
+  - .gitattributes
+  - .gitignore
+  - .gitmodules
+  - CLAUDE.md
+  - CONTRIBUTING.md
+  - README.md
+  - scripts/build-embedded-pg.sh
+  - scripts/linux_container_info.sh
+  - scripts/prepare_*.sh
+  - scripts/smoke_test.sh
+  - scripts/test_cred_rotate.sh
+notes:
+  internalTerms: ["turbot-ops", "clitesting", "SPIPETOOLS"]
