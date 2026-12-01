@@ -366,7 +366,7 @@ When a change spans multiple repos (e.g. adding a new config field):
 
 - **Base branch**: `develop` for all work
 - **Main branch**: `main` takes only release PRs (see Release Process)
-- **Changelog line**: Every PR into `develop` that ships something carries one `Changelog:` line in its body: one or two accurate sentences a person using Steampipe can read, leading with what they can now do or what now works, with a concrete case, not with what no longer happens. A removal or deprecation is named plainly, with its replacement; nothing the change can't back is claimed, and no hype words are used. Its `shipyard/changelog-line` status fails until it has one. A PR whose files all match `notShipped` in `.github/release.json` (tests, `.github/`, docs) needs none. The PR template has the line. This holds for the fleet's dependency-update PRs too: a bump that changes `go.mod` or `go.sum` ships, so its body carries a `Changelog:` line (for example, "Updates the Go libraries Steampipe is built with to their latest compatible releases."), and a bump of only `.github/` files needs none. A security-fix PR (one that closes a security-audit or "Dependabot can't fix" finding) follows the same rule: when it changes a shipped file, its body carries a `Changelog:` line that names the fix without describing how the weakness could be used.
+- **Changelog line**: Every PR into `develop` that ships something carries one `Changelog:` line in its body: one or two accurate sentences a person using Steampipe can read, leading with what they can now do or what now works, with a concrete case, not with what no longer happens. A removal or deprecation is named plainly, with its replacement; nothing the change can't back is claimed, and no hype words are used. Its `shipyard/changelog-line` status fails until it has one. A PR whose files all match `notShipped` in `.github/shipyard.yml` (tests, `.github/`, docs) needs none. The PR template has the line. This holds for the fleet's dependency-update PRs too: a bump that changes `go.mod` or `go.sum` ships, so its body carries a `Changelog:` line (for example, "Updates the Go libraries Steampipe is built with to their latest compatible releases."), and a bump of only `.github/` files needs none. A security-fix PR (one that closes a security-audit or "Dependabot can't fix" finding) follows the same rule: when it changes a shipped file, its body carries a `Changelog:` line that names the fix without describing how the weakness could be used.
 - **Bug fixes**: Use the 2-commit pattern (see `.ai/docs/bug-fix-prs.md`)
 - **PR titles**: End with `closes #XXXX` for bug fixes
 - **Merge-to-develop PRs**: When merging a feature branch into `develop`, the PR title must be `Merge branch '<branchname>' into develop`
@@ -383,23 +383,25 @@ The `.ai/` directory contains detailed guides for AI-assisted development:
 
 ## Release Process
 
-Releases go through Turbot's shared release workflows (turbot/shipyard-workflows, called at `v0`). Nobody types a version, pushes a tag, edits `CHANGELOG.md` or opens a Homebrew or steampipe.io PR by hand. The prep job that the start files names the skill that writes the release's prep file.
+Releases go through Turbot's shared release router (turbot/shipyard-workflows, called at `v0` from `.github/workflows/shipyard-release.yml`). Nobody types a version, pushes a tag, edits `CHANGELOG.md` or opens a Homebrew or steampipe.io PR by hand. The prep job that the weekly start files names the skill that writes the release's prep file.
 
 ```
-develop ──► start (weekly, or by hand) ──► prep file ──► cut: release/<version> + CHANGELOG section
-                                                             │
-                        release PR into main ◄───────────────┘  tested build, record, Slack ask in #steampipe
-                             │ 1 approval (turbot/pipelings-release-approvers), merge commit
-                             ▼
-ship.yml: build ──► tag + GitHub Release (archives, .deb, .rpm) + merge-back of main into develop
-                        │
-                        ├──► Homebrew formula
-                        ├──► steampipe.io changelog page
-                        └──► Linux distro test
+develop ──► start (weekly) ──► prep file ──► cut: release/<version> + CHANGELOG section
+                                                   │
+              release PR into main ◄───────────────┘  tested build, record, Slack ask in #steampipe
+                   │ 1 approval (turbot/pipelings-release-approvers), merge commit
+                   ▼
+merge: build ──► tag + GitHub Release (archives, .deb, .rpm) ──► merge-back of main into develop
+                   │
+                   ├──► Homebrew formula
+                   ├──► steampipe.io changelog page
+                   └──► Linux distro test
 ```
 
-- `.github/release.json`: product, `notShipped`, the start, the ask channel and the changelog page.
-- `.github/workflows/`: `release-start.yml`, `prep.yml`, `release.yml` (the cut), `release-pr.yml` (results and record), `ask.yml`, `ship.yml`, `announce.yml`, `shipyard-pr.yml` (the Changelog line check; Shipyard's fixed file, the same in every repo, never edited).
-- A release that merged but did not ship (its ship job broke) is finished by a re-ship: `release.yml` with `reship` and `fixes`.
+- `.github/shipyard.yml`: the whole release config: the kind (`go-cli`), the weekly cadence, the product, the Homebrew formula, the ask channel, the changelog page, the distro test after the ship and `notShipped`.
+- `.github/workflows/shipyard-release.yml` (every release event) and `shipyard-pr.yml` (the Changelog line check): fixed files, the same in every repo, never edited.
+- `.github/workflows/ci.yml`: its `ci` job is the check `develop` requires, and the release PR's record runs it on the candidate.
+- A release that merged but did not ship (its ship job broke) is finished by a re-ship: `shipyard-release.yml` on `develop` with `action=reship`.
+- A prerelease (`v2.6.0-beta.1`) is `shipyard-release.yml` on `main` with `action=prerelease`, started by a pipelings release approver.
 - A new FDW version is released in turbot/steampipe-postgres-fdw first, and `FdwVersion` in `pkg/constants/db.go` is bumped by a PR into `develop`.
 - The `.claude/skills/release` skill has the steps.
