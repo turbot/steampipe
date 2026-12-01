@@ -1,7 +1,7 @@
 name: "CI"
 # Runs the lint and acceptance workflows on a pull request. `ci` is the check develop requires: it needs every
 # other job here, so a repo that adds, renames or splits a test job never changes the rule.
-# The release PR's record runs this by name (release-pr.yml), so it accepts workflow_dispatch.
+# The release PR's record (shipyard-release.yml) runs this by name, so it accepts workflow_dispatch.
 on:
   pull_request:
   workflow_dispatch:

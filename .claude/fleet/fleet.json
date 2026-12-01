@@ -12,7 +12,7 @@
     "psql"
   ],
   "secrets": {},
-  "releasePr": { "workflow": "release.yml", "base": "main" },
+  "releasePr": { "workflow": "shipyard-release.yml", "base": "main", "via": "router" },
   "chores": {
     "security-audit": {
       "when": "mon week 3",
