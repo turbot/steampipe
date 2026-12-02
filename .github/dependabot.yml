@@ -1,0 +1,20 @@
+# Dependabot opens one pull request into develop when a Turbot Go module Steampipe uses has a new release
+# (pipe-fittings, the plugin SDK, go-kit and the rest of github.com/turbot/*). Third-party modules are not
+# updated here, and nothing is merged automatically. The one Turbot module this cannot reach is go-prompt: go.mod
+# only replaces c-bata/go-prompt with turbot/go-prompt, and Dependabot bumps require lines, not replace targets.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: daily
+    # Only Turbot's own modules. dependency-type "all" covers the ones go.mod marks // indirect too.
+    allow:
+      - dependency-name: "github.com/turbot/*"
+        dependency-type: all
+    # Turbot modules released on the same day arrive in one pull request.
+    groups:
+      turbot-modules:
+        patterns:
+          - "github.com/turbot/*"
