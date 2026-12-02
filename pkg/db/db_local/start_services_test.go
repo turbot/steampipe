@@ -5,9 +5,11 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -18,13 +20,27 @@ import (
 	"github.com/turbot/steampipe/v2/pkg/constants"
 )
 
-const fakePostgresArg = "application_name=steampipe"
+const (
+	fakePostgresArg = "application_name=steampipe"
+	// fakePostgresReadyFile is the file the fake process creates once it ignores the signals that stop it
+	fakePostgresReadyFile = "FAKE_POSTGRES_READY_FILE"
+)
 
 // Run as a child process by the TestFindSteampipePostgresInstances* tests,
 // which give it a command line that looks like a steampipe postgres service.
 func TestFakeSteampipePostgresProcess(t *testing.T) {
 	if !slices.Contains(os.Args, fakePostgresArg) {
 		t.Skip("only runs as a child process")
+	}
+	// a process that does not stop when it is asked to, like a postgres with a stuck session. The file tells the
+	// test it is ignoring the signals: a signal that arrives earlier would still stop it.
+	if os.Getenv(fakePostgresIgnoreSignals) != "" {
+		signal.Ignore(syscall.SIGTERM, syscall.SIGINT, syscall.SIGQUIT)
+		if readyFile := os.Getenv(fakePostgresReadyFile); readyFile != "" {
+			if err := os.WriteFile(readyFile, nil, 0600); err != nil { //nolint:gosec // G703: a path the test passed in through the environment
+				t.Fatal(err)
+			}
+		}
 	}
 	time.Sleep(time.Minute)
 }
