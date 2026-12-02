@@ -2,12 +2,14 @@ package pluginmanager
 
 import (
 	"encoding/json"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 
 	"github.com/hashicorp/go-plugin"
 	filehelpers "github.com/turbot/go-kit/files"
@@ -146,6 +148,46 @@ func (s *State) verifyRunning() (bool, error) {
 	// verify this is a plugin manager process by comparing the executable name and the command line
 	return exe == s.Executable && strings.Contains(cmd, "plugin-manager"), nil
 }
+
+// forceKill kills the plugin manager process and the plugin processes it started, without asking either to stop,
+// and deletes the state. It stops a plugin manager that does not answer: one that is stopped (SIGSTOP) holds
+// SIGTERM until it continues, so only a kill ends it.
+func (s *State) forceKill() error {
+	log.Printf("[TRACE] force kill plugin manager, pid: %d", s.Pid)
+	process, err := utils.FindProcess(s.Pid)
+	if err != nil {
+		return err
+	}
+	if process == nil {
+		log.Printf("[TRACE] tried to force kill plugin_manager, but couldn't find process (%d)", s.Pid)
+		s.delete()
+		return nil
+	}
+
+	// the plugins are children of the plugin manager: list them before they are left without a parent
+	children, _ := process.Children()
+	if err := process.Kill(); err != nil {
+		return fmt.Errorf("could not kill the plugin manager, process %d: %w", s.Pid, err)
+	}
+	for _, child := range children {
+		_ = child.Kill()
+	}
+
+	deadline := time.Now().Add(forceKillWait)
+	for {
+		if p, _ := utils.FindProcess(s.Pid); p == nil {
+			s.delete()
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("could not stop the plugin manager, process %d", s.Pid)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+// how long forceKill waits for the killed plugin manager to be gone; a variable so tests can shorten it
+var forceKillWait = 5 * time.Second
 
 // kill the plugin manager process and delete the state
 func (s *State) kill() (err error) {
