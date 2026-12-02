@@ -1,3 +1,19 @@
+## [2.5.5] - 2026-12-02
+
+### Security
+
+- Compiled with Go 1.26.11, which fixes GO-2026-6859, an HTTP/1 server crash in net/http. (#5224)
+
+### What's new
+
+- Removes the `STEAMPIPE_DASHBOARD_START_TIMEOUT` setting, which Steampipe read but never used because dashboards run in Powerpipe; setting it had no effect and still has none. (#5222)
+
+### Bug fixes
+
+- `steampipe service status` now reports the service as not running when the database process has exited but is still a zombie, or when its recorded PID now belongs to a different process, and keeps the state when a live database's command line cannot be confirmed. (#5160)
+- Steampipe now reports an error when a schema query is interrupted partway through, so autocomplete cannot silently omit tables because of an incomplete schema read. (#5223)
+- `steampipe service stop` and connection refreshes now fail with the database's error when a query fails partway, instead of acting on the rows read so far. For example, `service stop` no longer stops a service whose count of connected clients was cut short. (#5231)
+
 ## [2.5.3] - 2026-11-24
 
 ### Security
