@@ -145,7 +145,7 @@ func TestServiceKeptRunningMessage(t *testing.T) {
 		{"a query session that exited leaves nothing to keep it", constants.InvokerQuery, pluginManagerOnly, ""},
 		{"no clients at all", constants.InvokerQuery, &db_local.ClientCount{}, ""},
 		{"a query session that is connected", constants.InvokerQuery, oneClient, "exclusively for an active steampipe query session"},
-		{"a third-party client of a query session's service", constants.InvokerQuery, thirdParty, "exclusively for an active steampipe query session"},
+		{"a third-party client of a query session's service is no active session", constants.InvokerQuery, thirdParty, "Cannot stop service since there are clients connected"},
 		{"a started service with nobody connected", constants.InvokerService, pluginManagerOnly, ""},
 		{"a started service with a client", constants.InvokerService, oneClient, "Cannot stop service since there are clients connected"},
 	}
@@ -157,6 +157,9 @@ func TestServiceKeptRunningMessage(t *testing.T) {
 					t.Errorf("the service may be stopped, got %q", got)
 				}
 				return
+			}
+			if strings.Contains(tt.want, "Cannot stop") && strings.Contains(got, "active") {
+				t.Errorf("no Steampipe session is connected, yet the message says one is active: %q", got)
 			}
 			if !strings.Contains(got, tt.want) || !strings.Contains(got, "steampipe service stop --force") {
 				t.Errorf("want a message with %q and the way to force a stop, got %q", tt.want, got)

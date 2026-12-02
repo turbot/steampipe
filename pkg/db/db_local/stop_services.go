@@ -243,6 +243,10 @@ func stopDBService(ctx context.Context, force bool) (StopStatus, error) {
 		// do not use a context that can be cancelled
 		anyStopped, err := killInstanceIfAny(context.Background())
 		if err != nil {
+			if !anyStopped {
+				// the running instances could not be listed
+				return ServiceStopFailed, err
+			}
 			return ServiceStopTimedOut, err
 		}
 		if anyStopped {

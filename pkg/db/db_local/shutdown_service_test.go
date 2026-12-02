@@ -30,8 +30,8 @@ func captureWarnings(t *testing.T) *bytes.Buffer {
 	t.Helper()
 	var out bytes.Buffer
 	original := color.Error
-	color.Error = &out
-	t.Cleanup(func() { color.Error = original })
+	color.Error = &out                           //nolint:reassign // the only way to read what ShowWarning prints
+	t.Cleanup(func() { color.Error = original }) //nolint:reassign // puts it back
 	return &out
 }
 
@@ -119,10 +119,7 @@ func answerClientCount(rows map[string]int) func(net.Conn) {
 				}
 				send(&pgproto3.RowDescription{Fields: fields})
 			case *pgproto3.Bind:
-				formats = nil
-				for _, code := range m.ResultFormatCodes {
-					formats = append(formats, code)
-				}
+				formats = append([]int16(nil), m.ResultFormatCodes...)
 				send(&pgproto3.BindComplete{})
 			case *pgproto3.Execute:
 				for appName, count := range rows {

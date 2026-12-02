@@ -700,7 +700,8 @@ func serviceKeptRunningMessage(invoker constants.Invoker, counts *db_local.Clien
 	if counts.TotalClients-counts.PluginManagerClients <= 0 {
 		return ""
 	}
-	if invoker != constants.InvokerService {
+	// only a Steampipe session is the one the service was started for: a third-party client is not
+	if invoker != constants.InvokerService && counts.SteampipeClients > 0 {
 		return fmt.Sprintf(`
 Steampipe service is running exclusively for an active %s session.
 

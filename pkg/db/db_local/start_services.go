@@ -673,7 +673,7 @@ func ensureTempTablePermissions(ctx context.Context, databaseName string, rootCl
 func killInstanceIfAny(ctx context.Context) (bool, error) {
 	processes, err := FindAllSteampipePostgresInstances(ctx)
 	if err != nil {
-		return false, nil
+		return false, err
 	}
 	return stopPostgresProcesses(ctx, processes)
 }
