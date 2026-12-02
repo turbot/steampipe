@@ -116,6 +116,22 @@ func Stop() error {
 	return stop(state)
 }
 
+// ForceStop stops the plugin manager as Stop does. If that fails, because the plugin manager does not answer, it
+// kills the plugin manager process and its plugins, and returns an error only if the process is still running.
+func ForceStop() error {
+	err := Stop()
+	if err == nil {
+		return nil
+	}
+	state, loadErr := LoadState()
+	if loadErr != nil || state == nil || !state.Running {
+		// nothing is known to be running to kill
+		return err
+	}
+	log.Printf("[WARN] the plugin manager did not stop (%s): killing process %d", err, state.Pid)
+	return state.forceKill()
+}
+
 // stop the running plugin manager instance
 func stop(state *State) error {
 	log.Println("[DEBUG] pluginmanager.stop start")

@@ -468,12 +468,9 @@ func runServiceStopCmd(cmd *cobra.Command, _ []string) {
 			fmt.Println("Steampipe service is not running.") //nolint:forbidigo // acceptable
 			return
 		}
-		if dbState.Invoker != constants.InvokerService {
-			printRunningImplicit(dbState.Invoker)
-			return
-		}
 
 		// check if there are any connected clients to the service
+		// this holds for a service a session started too: the session may have exited since
 		connectedClients, err := db_local.GetClientCount(ctx)
 		if err != nil {
 			exitCode = constants.ExitCodeServiceStopFailure
@@ -481,8 +478,8 @@ func runServiceStopCmd(cmd *cobra.Command, _ []string) {
 		}
 
 		// if there are any clients connected (apart from plugin manager clients), do not exit
-		if connectedClients.TotalClients-connectedClients.PluginManagerClients > 0 {
-			printClientsConnected()
+		if msg := serviceKeptRunningMessage(dbState.Invoker, connectedClients); msg != "" {
+			fmt.Print(msg) //nolint:forbidigo // acceptable
 			return
 		}
 
@@ -695,22 +692,26 @@ Please use %s to recover the service
 	}
 }
 
-func printRunningImplicit(invoker constants.Invoker) {
-	//nolint:forbidigo // acceptable
-	fmt.Printf(`
+// serviceKeptRunningMessage is what `steampipe service stop` says when the clients of the service keep it running,
+// and "" when none does, so that it may be stopped. A service that a session started is kept by the clients
+// that are connected, not by the session that started it: that session may have exited.
+func serviceKeptRunningMessage(invoker constants.Invoker, counts *db_local.ClientCount) string {
+	// the plugin manager's clients do not count
+	if counts.TotalClients-counts.PluginManagerClients <= 0 {
+		return ""
+	}
+	if invoker != constants.InvokerService {
+		return fmt.Sprintf(`
 Steampipe service is running exclusively for an active %s session.
 
 To force stop the service, use %s
 
 `,
-		fmt.Sprintf("steampipe %s", invoker),
-		pconstants.Bold("steampipe service stop --force"),
-	)
-}
-
-func printClientsConnected() {
-	fmt.Printf( //nolint:forbidigo // acceptable
-		`
+			fmt.Sprintf("steampipe %s", invoker),
+			pconstants.Bold("steampipe service stop --force"),
+		)
+	}
+	return fmt.Sprintf(`
 Cannot stop service since there are clients connected to the service.
 
 To force stop the service, use %s

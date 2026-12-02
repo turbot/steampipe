@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	psutils "github.com/shirou/gopsutil/process"
+	"github.com/turbot/steampipe/v2/pkg/constants"
 	"github.com/turbot/steampipe/v2/pkg/db/db_local"
 	"github.com/turbot/steampipe/v2/pkg/pluginmanager"
 )
@@ -125,5 +126,41 @@ func TestPrintStatus_NilDbStatePluginManagerStopped(t *testing.T) {
 	})
 	if !strings.Contains(out, "Service is not running") {
 		t.Errorf("output = %q, want %q", out, "Service is not running")
+	}
+}
+
+// `service stop` counts the clients of a service a session started, as it does for one `service start` started:
+// the session that started it may have exited since, and it must not be reported as active.
+func TestServiceKeptRunningMessage(t *testing.T) {
+	pluginManagerOnly := &db_local.ClientCount{TotalClients: 1, PluginManagerClients: 1}
+	oneClient := &db_local.ClientCount{TotalClients: 2, PluginManagerClients: 1, SteampipeClients: 1}
+	thirdParty := &db_local.ClientCount{TotalClients: 1}
+
+	tests := []struct {
+		name    string
+		invoker constants.Invoker
+		counts  *db_local.ClientCount
+		want    string // text the message holds; "" for none: the service may be stopped
+	}{
+		{"a query session that exited leaves nothing to keep it", constants.InvokerQuery, pluginManagerOnly, ""},
+		{"no clients at all", constants.InvokerQuery, &db_local.ClientCount{}, ""},
+		{"a query session that is connected", constants.InvokerQuery, oneClient, "exclusively for an active steampipe query session"},
+		{"a third-party client of a query session's service", constants.InvokerQuery, thirdParty, "exclusively for an active steampipe query session"},
+		{"a started service with nobody connected", constants.InvokerService, pluginManagerOnly, ""},
+		{"a started service with a client", constants.InvokerService, oneClient, "Cannot stop service since there are clients connected"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := serviceKeptRunningMessage(tt.invoker, tt.counts)
+			if tt.want == "" {
+				if got != "" {
+					t.Errorf("the service may be stopped, got %q", got)
+				}
+				return
+			}
+			if !strings.Contains(got, tt.want) || !strings.Contains(got, "steampipe service stop --force") {
+				t.Errorf("want a message with %q and the way to force a stop, got %q", tt.want, got)
+			}
+		})
 	}
 }

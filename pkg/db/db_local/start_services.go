@@ -30,6 +30,7 @@ import (
 	"github.com/turbot/steampipe/v2/pkg/filepaths"
 	"github.com/turbot/steampipe/v2/pkg/pluginmanager"
 	"github.com/turbot/steampipe/v2/pkg/statushooks"
+	"github.com/turbot/steampipe/v2/pkg/utils"
 )
 
 // StartResult is a pseudoEnum for outcomes of StartNewInstance
@@ -669,10 +670,10 @@ func ensureTempTablePermissions(ctx context.Context, databaseName string, rootCl
 
 // kill all postgres processes that were started as part of steampipe (if any), whichever install directory
 // they belong to. Only `service stop --force` wants this: it stops every Steampipe service on the machine.
-func killInstanceIfAny(ctx context.Context) bool {
+func killInstanceIfAny(ctx context.Context) (bool, error) {
 	processes, err := FindAllSteampipePostgresInstances(ctx)
 	if err != nil {
-		return false
+		return false, nil
 	}
 	return stopPostgresProcesses(ctx, processes)
 }
@@ -694,20 +695,29 @@ func killInstanceInDataDirIfAny(ctx context.Context, dataDir string) bool {
 			own = append(own, p)
 		}
 	}
-	return stopPostgresProcesses(ctx, own)
+	stopped, _ := stopPostgresProcesses(ctx, own)
+	return stopped
 }
 
-func stopPostgresProcesses(ctx context.Context, processes []*psutils.Process) bool {
+// stopPostgresProcesses stops each process, and reports whether there were any. The error names each process that
+// did not stop. A postgres main process is never sent SIGKILL (doThreeStepPostgresExit).
+func stopPostgresProcesses(ctx context.Context, processes []*psutils.Process) (bool, error) {
 	wg := sync.WaitGroup{}
-	for _, process := range processes {
+	errs := make([]error, len(processes))
+	for i, process := range processes {
 		wg.Add(1)
-		go func(p *psutils.Process) {
+		go func(i int, p *psutils.Process) {
 			defer wg.Done()
-			_ = doThreeStepPostgresExit(ctx, p)
-		}(process)
+			if err := doThreeStepPostgresExit(ctx, p); err != nil {
+				// a process that exited by itself since it was listed is stopped
+				if exists, _ := utils.PidExists(int(p.Pid)); exists {
+					errs[i] = err
+				}
+			}
+		}(i, process)
 	}
 	wg.Wait()
-	return len(processes) > 0
+	return len(processes) > 0, errors.Join(errs...)
 }
 
 // postgresDataDirArg returns the data directory a postgres command line was given: `-D dir`, `-Ddir`,

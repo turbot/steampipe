@@ -35,8 +35,8 @@ const (
 )
 
 // ShutdownService stops a database service that was not started by `steampipe service`, unless other Steampipe
-// clients are connected to it. A service an older version started is left running if its clients cannot be
-// counted.
+// clients are connected to it. If the clients cannot be counted, another session may be using the service, so it is
+// left running and one warning says how to stop it.
 func ShutdownService(ctx context.Context, invoker constants.Invoker) {
 	putils.LogTime("db_local.ShutdownService start")
 	defer putils.LogTime("db_local.ShutdownService end")
@@ -56,14 +56,15 @@ func ShutdownService(ctx context.Context, invoker constants.Invoker) {
 	// how many clients are connected
 	// under a fresh context
 	clientCounts, err := GetClientCount(context.Background())
-	if errors.Is(err, errStartedByOlderVersion) {
-		// another session may be using it
+	if err != nil {
+		// without a count we cannot tell that nobody else is using the service, and stopping it would end
+		// another session's query. The next session to exit counts again, and `service stop --force` stops it
 		log.Printf("[INFO] ShutdownService not closing database service - %s", err)
+		error_helpers.ShowWarning(fmt.Sprintf("the Steampipe service was left running because the other Steampipe sessions could not be counted: %s\nThe next session to exit stops it, or run `steampipe service stop --force`", err))
 		return
 	}
 	// if there are other clients connected
-	// and if there's no error
-	if err == nil && clientCounts.SteampipeClients > 0 {
+	if clientCounts.SteampipeClients > 0 {
 		// there are other steampipe clients connected to the database
 		// we don't need to stop the service
 		// the last one to exit will shutdown the service
@@ -218,7 +219,13 @@ func StopServices(ctx context.Context, force bool, invoker constants.Invoker) (s
 	log.Println("[INFO] shutting down plugin manager")
 	// stop the plugin manager
 	// this means it may be stopped even if we fail to stop the service - that is ok - we will restart it if needed
-	pluginManagerStopError := pluginmanager.Stop()
+	var pluginManagerStopError error
+	if force {
+		// a plugin manager that does not answer is killed
+		pluginManagerStopError = pluginmanager.ForceStop()
+	} else {
+		pluginManagerStopError = pluginmanager.Stop()
+	}
 	log.Println("[INFO] shut down plugin manager")
 
 	// stop the DB Service
@@ -234,7 +241,10 @@ func stopDBService(ctx context.Context, force bool) (StopStatus, error) {
 		// check if we have a process from another install-dir
 		statushooks.SetStatus(ctx, "Checking for running instances…")
 		// do not use a context that can be cancelled
-		anyStopped := killInstanceIfAny(context.Background())
+		anyStopped, err := killInstanceIfAny(context.Background())
+		if err != nil {
+			return ServiceStopTimedOut, err
+		}
 		if anyStopped {
 			return ServiceStopped, nil
 		}
@@ -339,7 +349,7 @@ func doThreeStepPostgresExit(ctx context.Context, process *psutils.Process) erro
 	if !exitSuccessful {
 		log.Println("[ERROR] Failed to stop service")
 		log.Printf("[ERROR] Service Details:\n%s\n", getPrintableProcessDetails(process, 0))
-		return fmt.Errorf("service shutdown timed out")
+		return fmt.Errorf("service shutdown timed out: could not stop process %d", process.Pid)
 	}
 
 	return nil

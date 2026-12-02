@@ -460,7 +460,7 @@ func TestKillInstanceIfAnyStopsEveryInstall(t *testing.T) {
 	second, secondExited := startFakeSteampipePostgres(t, filepath.Join(root, "b", "data"))
 	useFakeProcessList(t, first, second)
 
-	if !killInstanceIfAny(context.Background()) {
+	if stopped, err := killInstanceIfAny(context.Background()); !stopped || err != nil {
 		t.Fatal("expected a stop to be reported")
 	}
 	for name, exited := range map[string]<-chan struct{}{"first": firstExited, "second": secondExited} {
