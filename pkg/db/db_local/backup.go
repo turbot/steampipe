@@ -273,7 +273,7 @@ func killRunningDbInstance(ctx context.Context) error {
 
 // backup the old pg instance public schema using pg_dump
 func takeBackup(ctx context.Context, config *pgRunningInfo) error {
-	socketDir, cleanup, err := libpqSocketDir(config.dataDir, config.port)
+	socketDir, cleanup, err := libpqSocketDir(socketDirFor(config.dataDir), config.port)
 	if err != nil {
 		return err
 	}
@@ -290,7 +290,7 @@ func takeBackup(ctx context.Context, config *pgRunningInfo) error {
 }
 
 // backupCmd is the pg_dump command that takes the backup. It connects as root through the socket
-// in the old installation's data directory.
+// of the old installation's server.
 func backupCmd(ctx context.Context, config *pgRunningInfo, socketDir string) *exec.Cmd {
 	return pgDumpCmd(
 		ctx,
@@ -599,7 +599,7 @@ func restoreDBBackup(ctx context.Context) error {
 }
 
 func runRestoreUsingList(ctx context.Context, info *RunningDBInstanceInfo, listFile string) error {
-	socketDir, cleanup, err := libpqSocketDir(filepaths.GetDataLocation(), info.Port)
+	socketDir, cleanup, err := libpqSocketDir(info.rootSocketDir(), info.Port)
 	if err != nil {
 		return err
 	}
@@ -615,7 +615,7 @@ func runRestoreUsingList(ctx context.Context, info *RunningDBInstanceInfo, listF
 }
 
 // restoreCmd is the pg_restore command that restores the backup into the new installation's
-// service. It connects as root through the socket in the new data directory.
+// service. It connects as root through that service's socket.
 func restoreCmd(ctx context.Context, info *RunningDBInstanceInfo, listFile string, socketDir string) *exec.Cmd {
 	return pgRestoreCmd(
 		ctx,

@@ -10,6 +10,7 @@ const (
 
 	EnvDatabaseStartTimeout = "STEAMPIPE_DATABASE_START_TIMEOUT"
 	EnvDatabaseSSLPassword  = "STEAMPIPE_DATABASE_SSL_PASSWORD"
+	EnvDatabaseSocketDir    = "STEAMPIPE_DATABASE_SOCKET_DIR"
 
 	EnvSnapshotLocation  = "STEAMPIPE_SNAPSHOT_LOCATION"
 	EnvWorkspaceDatabase = "STEAMPIPE_WORKSPACE_DATABASE"

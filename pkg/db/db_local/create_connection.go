@@ -23,6 +23,13 @@ import (
 )
 
 func getLocalSteampipeConnectionString(opts *CreateDbOptions) (string, error) {
+	connString, _, err := localConnectionString(opts)
+	return connString, err
+}
+
+// localConnectionString is getLocalSteampipeConnectionString, with the state of the running service that it
+// connects to: a root connection takes the socket directory from it.
+func localConnectionString(opts *CreateDbOptions) (string, *RunningDBInstanceInfo, error) {
 	if opts == nil {
 		opts = &CreateDbOptions{}
 	}
@@ -32,13 +39,13 @@ func getLocalSteampipeConnectionString(opts *CreateDbOptions) (string, error) {
 	// load the db status
 	info, err := GetState()
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	if info == nil {
-		return "", fmt.Errorf("steampipe service is not running")
+		return "", nil, fmt.Errorf("steampipe service is not running")
 	}
 	if info.ResolvedListenAddresses == nil {
-		return "", fmt.Errorf("steampipe service is in unknown state")
+		return "", nil, fmt.Errorf("steampipe service is in unknown state")
 	}
 
 	// if no database name is passed, use constants.DatabaseUser
@@ -56,9 +63,9 @@ func getLocalSteampipeConnectionString(opts *CreateDbOptions) (string, error) {
 
 	var psqlInfoMap map[string]string
 	if opts.Username == constants.DatabaseSuperUser {
-		// root connects through the unix socket in the data directory
-		if err := checkRootSocket(filepaths.GetDataLocation(), info.Port); err != nil {
-			return "", err
+		// root connects through the unix socket of the running service
+		if err := checkRootSocket(info.rootSocketDir(), info.Port); err != nil {
+			return "", nil, err
 		}
 		psqlInfoMap = rootConnectionParams(info.Port)
 		psqlInfoMap["dbname"] = opts.DatabaseName
@@ -80,7 +87,7 @@ func getLocalSteampipeConnectionString(opts *CreateDbOptions) (string, error) {
 		psqlInfo = append(psqlInfo, fmt.Sprintf("%s=%s", k, quoteConnStringValue(v)))
 	}
 
-	return strings.Join(psqlInfo, " "), nil
+	return strings.Join(psqlInfo, " "), info, nil
 }
 
 // quoteConnStringValue quotes a value for a keyword/value connection string, so that
@@ -121,7 +128,7 @@ func CreateLocalDbConnection(ctx context.Context, opts *CreateDbOptions) (*pgx.C
 	putils.LogTime("db.CreateLocalDbConnection start")
 	defer putils.LogTime("db.CreateLocalDbConnection end")
 
-	psqlInfo, err := getLocalSteampipeConnectionString(opts)
+	psqlInfo, info, err := localConnectionString(opts)
 	if err != nil {
 		return nil, err
 	}
@@ -132,7 +139,7 @@ func CreateLocalDbConnection(ctx context.Context, opts *CreateDbOptions) (*pgx.C
 	}
 
 	if isRootConnection(opts) {
-		setRootSocketHost(connConfig, filepaths.GetDataLocation())
+		setRootSocketHost(connConfig, info.rootSocketDir())
 	}
 	if opts != nil && opts.Password != "" {
 		connConfig.Password = opts.Password
@@ -169,7 +176,7 @@ func CreateConnectionPool(ctx context.Context, opts *CreateDbOptions, maxConnect
 	putils.LogTime("db_client.establishConnectionPool start")
 	defer putils.LogTime("db_client.establishConnectionPool end")
 
-	psqlInfo, err := getLocalSteampipeConnectionString(opts)
+	psqlInfo, info, err := localConnectionString(opts)
 	if err != nil {
 		return nil, err
 	}
@@ -180,7 +187,7 @@ func CreateConnectionPool(ctx context.Context, opts *CreateDbOptions, maxConnect
 	}
 
 	if isRootConnection(opts) {
-		setRootSocketHost(poolConfig.ConnConfig, filepaths.GetDataLocation())
+		setRootSocketHost(poolConfig.ConnConfig, info.rootSocketDir())
 	}
 
 	const (
@@ -227,8 +234,9 @@ func createMaintenanceClient(ctx context.Context, dataDir string, port int) (*pg
 	putils.LogTime("db_local.createMaintenanceClient start")
 	defer putils.LogTime("db_local.createMaintenanceClient end")
 
-	// the socket appears in the data directory when postgres starts listening
-	if err := waitForRootSocket(ctx, dataDir, port); err != nil {
+	// the socket appears in its directory when postgres starts listening
+	socketDir := socketDirFor(dataDir)
+	if err := waitForRootSocket(ctx, socketDir, port); err != nil {
 		return nil, sperr.Wrap(err, sperr.WithMessage("connection setup failed"))
 	}
 
@@ -238,7 +246,7 @@ func createMaintenanceClient(ctx context.Context, dataDir string, port int) (*pg
 	if err != nil {
 		return nil, sperr.Wrap(err, sperr.WithMessage("connection setup failed"))
 	}
-	setRootSocketHost(connConfig, dataDir)
+	setRootSocketHost(connConfig, socketDir)
 
 	timeoutCtx, cancel := context.WithTimeout(ctx, time.Duration(viper.GetInt(pconstants.ArgDatabaseStartTimeout))*time.Second)
 	defer cancel()

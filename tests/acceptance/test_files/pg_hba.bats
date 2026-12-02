@@ -391,6 +391,34 @@ EOF
   rm "$long_dir"
 }
 
+@test "STEAMPIPE_DATABASE_SOCKET_DIR starts an install whose socket path is too long, and puts the socket there" {
+  steampipe service stop
+  # the same install, through a link with a long name, as above
+  local long_dir="$BATS_FILE_TMPDIR/$(printf 'x%.0s' $(seq 100))"
+  ln -s "$STEAMPIPE_INSTALL_DIR" "$long_dir"
+  # missing: Steampipe makes it, private
+  local socket_dir="$BATS_FILE_TMPDIR/socket"
+
+  STEAMPIPE_INSTALL_DIR="$long_dir" STEAMPIPE_DATABASE_SOCKET_DIR="$socket_dir" STEAMPIPE_DATABASE_PASSWORD=$PG_PASSWORD run steampipe service start --database-port $PG_PORT
+  assert_success
+  run ls -ld "$socket_dir"
+  assert_output --regexp '^drwx------'
+  run ls -l "$socket_dir/.s.PGSQL.$PG_PORT"
+  assert_output --regexp '^srwx------'
+  [ ! -e "$HBA_DATA_DIR/.s.PGSQL.$PG_PORT" ]
+  run psql -w -h "$socket_dir" -p $PG_PORT -U root postgres -tAc "select 1"
+  assert_success
+
+  # the state file says where the socket is, so a CLI without the variable reaches it as root
+  run jq -r .socket_dir "$STEAMPIPE_INSTALL_DIR/internal/steampipe.json"
+  assert_output "$socket_dir"
+  STEAMPIPE_INSTALL_DIR="$long_dir" run steampipe service stop
+  assert_success
+  run pgrep -f "$long_dir"
+  assert_failure
+  rm "$long_dir"
+}
+
 # this test is last: it leaves no service running, and stops this install's processes itself if service stop fails
 @test "a running service with no socket in the data directory stops with service stop" {
   run start_service
