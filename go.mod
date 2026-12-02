@@ -3,7 +3,7 @@ module github.com/turbot/steampipe/v2
 go 1.26.11
 
 replace (
-	github.com/c-bata/go-prompt => github.com/turbot/go-prompt v0.2.6-steampipe.0.0.20221028122246-eb118ec58d50
+	github.com/c-bata/go-prompt => github.com/turbot/go-prompt v0.2.7
 // github.com/turbot/pipe-fittings/v2 => ../pipe-fittings
 //  github.com/turbot/steampipe-plugin-sdk/v5 => ../steampipe-plugin-sdk
 )
@@ -40,7 +40,7 @@ require (
 	github.com/thediveo/enumflag/v2 v2.2.1
 	github.com/turbot/go-kit v1.3.1
 	github.com/turbot/pipe-fittings/v2 v2.10.0
-	github.com/turbot/terraform-components v0.0.0-20260326173411-f13124d16b98
+	github.com/turbot/terraform-components v0.0.0-20260326173411-f13124d16b98 // indirect
 	github.com/zclconf/go-cty v1.20.0 // indirect
 	golang.org/x/exp v0.0.0-20261127181632-b10a66b71b35
 	golang.org/x/sync v0.25.0
