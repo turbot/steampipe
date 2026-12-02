@@ -283,7 +283,7 @@ Steampipe's `go.mod` has **commented-out replace directives** that point to sibl
 
 ```go
 replace (
-    github.com/c-bata/go-prompt => github.com/turbot/go-prompt v0.2.6-steampipe.0.0.20221028122246-eb118ec58d50
+    github.com/c-bata/go-prompt => github.com/turbot/go-prompt v0.2.7
 // github.com/turbot/pipe-fittings/v2 => ../pipe-fittings
 //  github.com/turbot/steampipe-plugin-sdk/v5 => ../steampipe-plugin-sdk
 )
