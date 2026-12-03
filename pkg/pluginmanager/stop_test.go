@@ -63,7 +63,7 @@ func TestFakePluginManagerProcess(t *testing.T) {
 	config.Test = &plugin.ServeTestConfig{Context: context.Background(), ReattachConfigCh: reattachCh, CloseCh: closeCh}
 	go plugin.Serve(config)
 	reattach := <-reattachCh
-	fmt.Printf("1|%d|%s|%s|%s\n", reattach.ProtocolVersion, reattach.Addr.Network(), reattach.Addr.String(), reattach.Protocol)
+	fmt.Fprintf(os.Stdout, "1|%d|%s|%s|%s\n", reattach.ProtocolVersion, reattach.Addr.Network(), reattach.Addr.String(), reattach.Protocol)
 	<-closeCh
 	time.Sleep(time.Minute)
 }
