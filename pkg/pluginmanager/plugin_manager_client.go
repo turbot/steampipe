@@ -68,6 +68,22 @@ func (c *PluginManagerClient) attachToPluginManager() error {
 	return nil
 }
 
+// close closes the connection to the plugin manager, which makes the plugin manager exit.
+// Unlike the raw client's Kill, it does not wait for the plugin manager process to go away.
+func (c *PluginManagerClient) close() {
+	if c.rawClient == nil {
+		return
+	}
+	client, err := c.rawClient.Client()
+	if err != nil {
+		log.Printf("[TRACE] failed to get plugin manager client to close: %s", err.Error())
+		return
+	}
+	if err := client.Close(); err != nil {
+		log.Printf("[TRACE] error closing plugin manager client: %s", err.Error())
+	}
+}
+
 func (c *PluginManagerClient) Get(req *pb.GetRequest) (*pb.GetResponse, error) {
 	res, err := c.manager.Get(req)
 	if err != nil {

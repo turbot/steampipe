@@ -150,13 +150,22 @@ func stop(state *State) error {
 	}
 	log.Printf("[TRACE] pluginManager.Shutdown done")
 
-	// kill the underlying client
-	log.Printf("[TRACE] pluginManager.Shutdown killing raw client")
-	pluginManager.rawClient.Kill()
-	log.Printf("[TRACE] pluginManager.Shutdown killed raw client")
+	// close the client: this asks the plugin manager to exit. It is not the go-plugin client's Kill, which waits for a
+	// watcher that polls the process until it can no longer be signalled: a plugin manager that has exited but is
+	// not reaped (a zombie, e.g. in a container whose PID 1 does not reap orphans) never reaches that.
+	// Closing waits for an answer from the plugin manager, so it runs on its own: a plugin manager that does not
+	// answer is killed below, which ends it
+	log.Printf("[TRACE] pluginManager.Shutdown closing client")
+	go pluginManager.close()
 
-	// now kill the plugin manager process itself if needed and clear the state file
-	return state.kill()
+	// wait for the plugin manager process to be gone, treating a zombie as gone. If it is not, kill it
+	if state.waitForExit(pluginManagerExitWait) {
+		log.Printf("[TRACE] plugin manager process %d exited, deleting state file", state.Pid)
+		state.delete()
+		return nil
+	}
+	log.Printf("[WARN] plugin manager process %d did not exit within %s of its shutdown: killing it", state.Pid, pluginManagerExitWait)
+	return state.forceKill()
 }
 
 // GetPluginManager connects to a running plugin manager
