@@ -280,3 +280,38 @@ func TestBackupAndRestoreConnectThroughTheSocketDirFromEnv(t *testing.T) {
 		t.Errorf("pg_restore must connect through %s, got %s", socketDir, got)
 	}
 }
+
+// A logout can remove $XDG_RUNTIME_DIR, and with it the socket of a service that is still running
+func TestCheckRootSocket_SaysTheSocketIsGoneFromTheRecordedDir(t *testing.T) {
+	originalInstallDir := app_specific.InstallDir
+	t.Cleanup(func() { app_specific.InstallDir = originalInstallDir })
+	app_specific.InstallDir = filepath.Join(shortTempDir(t), ".steampipe")
+
+	socketDir := filepath.Join(shortTempDir(t), "gone")
+	err := (&RunningDBInstanceInfo{Port: 9193, SocketDir: socketDir}).checkRootSocket()
+	if !errors.Is(err, errRootSocketGone) || errors.Is(err, errStartedByOlderVersion) {
+		t.Fatalf("a missing socket in the recorded directory was removed, the service is not an older version's: %v", err)
+	}
+	if !strings.Contains(err.Error(), rootSocketPath(socketDir, 9193)) || !strings.Contains(err.Error(), "steampipe service stop") {
+		t.Errorf("the error must name the missing socket and say what to do: %v", err)
+	}
+	if !rootCannotReach(err) {
+		t.Error("service stop must still count the clients as the steampipe user")
+	}
+
+	// no recorded directory: a version without one started the service
+	if err := (&RunningDBInstanceInfo{Port: 9193}).checkRootSocket(); !errors.Is(err, errStartedByOlderVersion) {
+		t.Errorf("want the older version error, got %v", err)
+	}
+
+	// the socket is there
+	if err := os.MkdirAll(socketDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(rootSocketPath(socketDir, 9193), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := (&RunningDBInstanceInfo{Port: 9193, SocketDir: socketDir}).checkRootSocket(); err != nil {
+		t.Errorf("root must connect to a socket in the recorded directory: %v", err)
+	}
+}

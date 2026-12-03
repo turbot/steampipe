@@ -56,7 +56,7 @@ func ShutdownService(ctx context.Context, invoker constants.Invoker) {
 	// how many clients are connected
 	// under a fresh context
 	clientCounts, err := GetClientCount(context.Background())
-	if errors.Is(err, errStartedByOlderVersion) {
+	if rootCannotReach(err) {
 		// another session may be using it
 		log.Printf("[INFO] ShutdownService not closing database service - %s", err)
 		return
@@ -108,18 +108,23 @@ type ClientCount struct {
 // from this instance at the time of shutdown - for example when a control run is cancelled
 // If we do not exclude connections from this execution, the DB will not be shut down after a cancellation
 //
-// root cannot reach a service an older version started, so its clients are then counted as the steampipe user.
-// If that count fails too, the error wraps errStartedByOlderVersion.
+// root cannot reach a service an older version started, or one whose socket was removed, so its clients are then
+// counted as the steampipe user. If that count fails too, the error wraps errStartedByOlderVersion or
+// errRootSocketGone, as the root connection's did.
 func GetClientCount(ctx context.Context) (*ClientCount, error) {
 	putils.LogTime("db_local.GetClientCount start")
 	defer putils.LogTime("db_local.GetClientCount end")
 
 	counts, err := countClients(ctx, &CreateDbOptions{Username: constants.DatabaseSuperUser})
-	if !errors.Is(err, errStartedByOlderVersion) {
+	if !rootCannotReach(err) {
 		return counts, err
 	}
-	// root cannot reach a service an older version started. The steampipe user can, with the service's password
-	// for a pg_hba.conf rule that requires one.
+	// root cannot reach the service. The steampipe user can, with the service's password for a pg_hba.conf rule
+	// that requires one.
+	rootErr, advice := errStartedByOlderVersion, "Stop it with the version of Steampipe that started it, or disconnect its clients and run `steampipe service stop --force`, which stops every Steampipe service on this machine"
+	if errors.Is(err, errRootSocketGone) {
+		rootErr, advice = errRootSocketGone, "Disconnect its clients and run `steampipe service stop --force`, which stops every Steampipe service on this machine"
+	}
 	state, stateErr := GetState()
 	if stateErr != nil || state == nil {
 		// the service stopped since, or its state cannot be read
@@ -127,7 +132,7 @@ func GetClientCount(ctx context.Context) (*ClientCount, error) {
 	}
 	counts, err = countClients(ctx, &CreateDbOptions{Username: constants.DatabaseUser, Password: state.Password})
 	if err != nil {
-		return nil, fmt.Errorf("%w, and its clients could not be counted as %s: %w. Stop it with the version of Steampipe that started it, or disconnect its clients and run `steampipe service stop --force`, which stops every Steampipe service on this machine", errStartedByOlderVersion, constants.DatabaseUser, err)
+		return nil, fmt.Errorf("%w, and its clients could not be counted as %s: %w. %s", rootErr, constants.DatabaseUser, err, advice)
 	}
 	return counts, nil
 }

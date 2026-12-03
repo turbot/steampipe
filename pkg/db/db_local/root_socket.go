@@ -23,6 +23,17 @@ import (
 // in its socket directory: earlier versions of Steampipe put the socket in /tmp, and allowed root over TCP.
 var errStartedByOlderVersion = errors.New("the running service was started by an older version of Steampipe")
 
+// errRootSocketGone is returned for a root connection to a running service whose state file records its socket
+// directory, when the socket is not there: something removed it while the service ran, such as a logout that
+// removes $XDG_RUNTIME_DIR. The version that started the service is not the cause.
+var errRootSocketGone = errors.New("the socket of the running service is gone")
+
+// rootCannotReach reports whether err says that root cannot reach the running service through its socket. The
+// steampipe user can still reach it over TCP, to count its clients.
+func rootCannotReach(err error) bool {
+	return errors.Is(err, errStartedByOlderVersion) || errors.Is(err, errRootSocketGone)
+}
+
 var errSocketPathTooLong = errors.New("the database socket path is too long")
 
 // socketDirFor is the directory where a postgres that Steampipe starts on dataDir makes its unix socket: the

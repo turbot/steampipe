@@ -3,6 +3,8 @@ package db_local
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"log"
 	"os"
 	"os/exec"
@@ -63,6 +65,16 @@ func (r *RunningDBInstanceInfo) rootSocketDir() string {
 		return r.SocketDir
 	}
 	return filepaths.GetDataLocation()
+}
+
+// checkRootSocket is for a root connection to the running service. A service whose state file records its socket
+// directory was started by a version that puts the socket there, so a missing socket was removed while it ran.
+func (r *RunningDBInstanceInfo) checkRootSocket() error {
+	err := checkRootSocket(r.rootSocketDir(), r.Port)
+	if r.SocketDir != "" && errors.Is(err, errStartedByOlderVersion) {
+		return fmt.Errorf("%w: %s was removed while the service ran, as a logout can remove $XDG_RUNTIME_DIR. Run `steampipe service stop`, then try again", errRootSocketGone, rootSocketPath(r.SocketDir, r.Port))
+	}
+	return err
 }
 
 func getListenAddresses(listenAddresses []string) []string {

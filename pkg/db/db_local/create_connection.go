@@ -64,7 +64,7 @@ func localConnectionString(opts *CreateDbOptions) (string, *RunningDBInstanceInf
 	var psqlInfoMap map[string]string
 	if opts.Username == constants.DatabaseSuperUser {
 		// root connects through the unix socket of the running service
-		if err := checkRootSocket(info.rootSocketDir(), info.Port); err != nil {
+		if err := info.checkRootSocket(); err != nil {
 			return "", nil, err
 		}
 		psqlInfoMap = rootConnectionParams(info.Port)
