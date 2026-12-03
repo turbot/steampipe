@@ -54,7 +54,7 @@ func TestFakePluginManagerProcess(t *testing.T) {
 func startFakePluginManager(t *testing.T, reap bool) (*State, *exec.Cmd) {
 	t.Helper()
 
-	cmd := exec.Command(os.Args[0], "-test.run=^TestFakePluginManagerProcess$")
+	cmd := exec.Command(os.Args[0], "-test.run=^TestFakePluginManagerProcess$") //nolint:gosec // re-runs this test binary
 	cmd.Env = append(os.Environ(),
 		fakePluginManagerEnv+"=1",
 		pluginshared.Handshake.MagicCookieKey+"="+pluginshared.Handshake.MagicCookieValue)
@@ -153,7 +153,7 @@ func TestStop_PluginManagerThatBecomesAZombie(t *testing.T) {
 	}
 
 	// the process really is a zombie: the case this test is about
-	p, err := psutils.NewProcess(int32(cmd.Process.Pid))
+	p, err := psutils.NewProcess(int32(cmd.Process.Pid)) //nolint:gosec // a pid is 32 bit
 	if err != nil {
 		t.Fatalf("expected the plugin manager to be a zombie, but it is gone: %s", err)
 	}
@@ -191,7 +191,7 @@ func TestStop_PluginManagerThatIsReaped(t *testing.T) {
 }
 
 func TestWaitForExit_Zombie(t *testing.T) {
-	cmd := exec.Command(os.Args[0], "-test.run=^$")
+	cmd := exec.Command(os.Args[0], "-test.run=^$") //nolint:gosec // re-runs this test binary
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
