@@ -19,7 +19,7 @@ load ../helpers/steampipe_processes
   elif [[ "$arch" == "x86_64" && "$os" == "Linux" ]]; then
     assert_output --partial 'ELF 64-bit LSB pie executable, x86-64'
   elif [[ "$arch" == "aarch64" && "$os" == "Linux" ]]; then
-    assert_output --partial 'ELF 64-bit LSB executable, ARM aarch64'
+    assert_output --partial 'ELF 64-bit LSB pie executable, ARM aarch64'
   fi
 
   # check initdb binary is present in the correct location
@@ -31,7 +31,7 @@ load ../helpers/steampipe_processes
   elif [[ "$arch" == "x86_64" && "$os" == "Linux" ]]; then
     assert_output --partial 'ELF 64-bit LSB pie executable, x86-64'
   elif [[ "$arch" == "aarch64" && "$os" == "Linux" ]]; then
-    assert_output --partial 'ELF 64-bit LSB executable, ARM aarch64'
+    assert_output --partial 'ELF 64-bit LSB pie executable, ARM aarch64'
   fi
 
   # check fdw binary(steampipe_postgres_fdw.so) is present in the correct location
