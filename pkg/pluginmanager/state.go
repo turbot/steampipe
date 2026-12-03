@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/hashicorp/go-plugin"
@@ -189,35 +188,24 @@ func (s *State) forceKill() error {
 // how long forceKill waits for the killed plugin manager to be gone; a variable so tests can shorten it
 var forceKillWait = 5 * time.Second
 
-// kill the plugin manager process and delete the state
-func (s *State) kill() (err error) {
-	log.Printf("[TRACE] kill plugin manager, pid: %d", s.Pid)
+// how long stop waits for the plugin manager to exit after it has been shut down, before it kills it;
+// a variable so tests can shorten it
+var pluginManagerExitWait = 5 * time.Second
 
-	defer func() {
-		// no error means the process is no longer running - delete the state file
-		if err == nil {
-			log.Printf("[TRACE] plugin manager process %d killed, deleting state file", s.Pid)
-			s.delete()
+// waitForExit waits up to the timeout for the plugin manager process to be gone and returns whether it is.
+// A process that has exited but not been reaped (a zombie) counts as gone, as it does when stopping the database
+func (s *State) waitForExit(timeout time.Duration) bool {
+	deadline := time.Now().Add(timeout)
+	for {
+		p, err := utils.FindProcess(s.Pid)
+		if err == nil && p == nil {
+			return true
 		}
-	}()
-	// the state file contains the Pid of the daemon process - find and kill the process
-	process, err := utils.FindProcess(s.Pid)
-	if err != nil {
-		return err
+		if time.Now().After(deadline) {
+			return false
+		}
+		time.Sleep(50 * time.Millisecond)
 	}
-
-	if process == nil {
-		log.Printf("[TRACE] tried to kill plugin_manager, but couldn't find process (%d)", s.Pid)
-		return nil
-	}
-	// kill the plugin manager process by sending a SIGTERM (to give it a chance to clean up its children)
-	err = process.SendSignal(syscall.SIGTERM)
-	if err != nil {
-		log.Println("[WARN] tried to kill plugin_manager, but couldn't send signal to process", err)
-		return err
-	}
-
-	return nil
 }
 
 func (s *State) delete() {
