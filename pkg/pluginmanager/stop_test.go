@@ -3,7 +3,6 @@ package pluginmanager
 import (
 	"bufio"
 	"context"
-	"fmt"
 	"net"
 	"os"
 	"os/exec"
@@ -63,7 +62,8 @@ func TestFakePluginManagerProcess(t *testing.T) {
 	config.Test = &plugin.ServeTestConfig{Context: context.Background(), ReattachConfigCh: reattachCh, CloseCh: closeCh}
 	go plugin.Serve(config)
 	reattach := <-reattachCh
-	fmt.Fprintf(os.Stdout, "1|%d|%s|%s|%s\n", reattach.ProtocolVersion, reattach.Addr.Network(), reattach.Addr.String(), reattach.Protocol)
+	handshake := strings.Join([]string{"1", strconv.Itoa(reattach.ProtocolVersion), reattach.Addr.Network(), reattach.Addr.String(), string(reattach.Protocol)}, "|")
+	_, _ = os.Stdout.WriteString(handshake + "\n")
 	<-closeCh
 	time.Sleep(time.Minute)
 }
