@@ -2,6 +2,8 @@ package pluginmanager
 
 import (
 	"bufio"
+	"context"
+	"fmt"
 	"net"
 	"os"
 	"os/exec"
@@ -22,6 +24,9 @@ import (
 // fakePluginManagerEnv makes the test binary run as a stand-in plugin manager process (see TestFakePluginManagerProcess)
 const fakePluginManagerEnv = "STEAMPIPE_TEST_FAKE_PLUGIN_MANAGER"
 
+// fakePluginManagerStubbornEnv makes the stand-in plugin manager keep running when its client shuts it down
+const fakePluginManagerStubbornEnv = "STEAMPIPE_TEST_FAKE_PLUGIN_MANAGER_STUBBORN"
+
 // fakePluginManager is the plugin manager the stand-in process serves: it only has to answer Shutdown
 type fakePluginManager struct{}
 
@@ -39,25 +44,43 @@ func TestFakePluginManagerProcess(t *testing.T) {
 	if os.Getenv(fakePluginManagerEnv) != "1" {
 		t.Skip("only run as the stand-in plugin manager process")
 	}
-	plugin.Serve(&plugin.ServeConfig{
+	config := &plugin.ServeConfig{
 		HandshakeConfig: pluginshared.Handshake,
 		Plugins: map[string]plugin.Plugin{
 			pluginshared.PluginName: &pluginshared.PluginManagerPlugin{Impl: fakePluginManager{}},
 		},
 		GRPCServer: plugin.DefaultGRPCServer,
-	})
+	}
+	if os.Getenv(fakePluginManagerStubbornEnv) != "1" {
+		plugin.Serve(config)
+		return
+	}
+
+	// in test mode Serve does not exit the process when it is shut down, and prints no address: print it as
+	// go-plugin's handshake line does, then carry on running after the shutdown
+	reattachCh := make(chan *plugin.ReattachConfig, 1)
+	closeCh := make(chan struct{})
+	config.Test = &plugin.ServeTestConfig{Context: context.Background(), ReattachConfigCh: reattachCh, CloseCh: closeCh}
+	go plugin.Serve(config)
+	reattach := <-reattachCh
+	fmt.Printf("1|%d|%s|%s|%s\n", reattach.ProtocolVersion, reattach.Addr.Network(), reattach.Addr.String(), reattach.Protocol)
+	<-closeCh
+	time.Sleep(time.Minute)
 }
 
 // startFakePluginManager starts the stand-in plugin manager process and returns its state, as the real
 // plugin manager's would be saved. Nothing waits for the process unless reap is set, so once it has exited it stays a
 // zombie, as a plugin manager does when PID 1 of its container does not reap orphans.
-func startFakePluginManager(t *testing.T, reap bool) (*State, *exec.Cmd) {
+func startFakePluginManager(t *testing.T, reap, stubborn bool) (*State, *exec.Cmd) {
 	t.Helper()
 
 	cmd := exec.Command(os.Args[0], "-test.run=^TestFakePluginManagerProcess$") //nolint:gosec // re-runs this test binary
 	cmd.Env = append(os.Environ(),
 		fakePluginManagerEnv+"=1",
 		pluginshared.Handshake.MagicCookieKey+"="+pluginshared.Handshake.MagicCookieValue)
+	if stubborn {
+		cmd.Env = append(cmd.Env, fakePluginManagerStubbornEnv+"=1")
+	}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -143,7 +166,7 @@ func stopReturns(t *testing.T, state *State) error {
 // the plugin manager has exited but nothing reaps it: it stays a zombie, and stop must still return
 func TestStop_PluginManagerThatBecomesAZombie(t *testing.T) {
 	useTestInstallDir(t)
-	state, cmd := startFakePluginManager(t, false)
+	state, cmd := startFakePluginManager(t, false, false)
 	if err := state.Save(); err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +191,7 @@ func TestStop_PluginManagerThatBecomesAZombie(t *testing.T) {
 // with an init process the plugin manager is reaped: stop completes as before
 func TestStop_PluginManagerThatIsReaped(t *testing.T) {
 	useTestInstallDir(t)
-	state, cmd := startFakePluginManager(t, true)
+	state, cmd := startFakePluginManager(t, true, false)
 	if err := state.Save(); err != nil {
 		t.Fatal(err)
 	}
@@ -190,36 +213,26 @@ func TestStop_PluginManagerThatIsReaped(t *testing.T) {
 	}
 }
 
-func TestWaitForExit_Zombie(t *testing.T) {
-	cmd := exec.Command(os.Args[0], "-test.run=^$") //nolint:gosec // re-runs this test binary
-	if err := cmd.Start(); err != nil {
+// a plugin manager that does not exit when it is shut down is killed, and stop still returns
+func TestStop_PluginManagerThatDoesNotExit(t *testing.T) {
+	useTestInstallDir(t)
+	state, cmd := startFakePluginManager(t, true, true)
+	if err := state.Save(); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = cmd.Wait() })
-	state := &State{Pid: cmd.Process.Pid}
 
-	// not waited for, so it stays a zombie once it has exited
-	if !state.waitForExit(15 * time.Second) {
-		t.Fatal("expected an exited process that has not been reaped to count as gone")
+	if err := stopReturns(t, state); err != nil {
+		t.Fatalf("stop failed: %s", err)
 	}
-}
 
-func TestWaitForExit_StillRunning(t *testing.T) {
-	cmd := exec.Command("sleep", "60")
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
+	deadline := time.Now().Add(10 * time.Second)
+	for cmd.Process.Signal(syscall.Signal(0)) == nil {
+		if time.Now().After(deadline) {
+			t.Fatal("expected the plugin manager that did not exit to have been killed")
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
-	t.Cleanup(func() {
-		_ = cmd.Process.Kill()
-		_ = cmd.Wait()
-	})
-	state := &State{Pid: cmd.Process.Pid}
-
-	start := time.Now()
-	if state.waitForExit(300 * time.Millisecond) {
-		t.Fatal("expected a running process not to count as gone")
-	}
-	if time.Since(start) < 300*time.Millisecond {
-		t.Error("expected to wait for the whole timeout")
+	if _, err := os.Stat(filepaths.PluginManagerStateFilePath()); !os.IsNotExist(err) {
+		t.Errorf("expected the plugin manager state file to be deleted, stat returned %v", err)
 	}
 }
