@@ -188,7 +188,7 @@ func abortInstallAfterBackupError(err error) error {
 	case errors.Is(err, errDbInstanceRunning):
 		return abortInstallRemovingNewInstall(err, "the old server is stopped")
 	case errors.Is(err, errSocketPathTooLong):
-		return abortInstallRemovingNewInstall(err, "the install directory is moved")
+		return abortInstallRemovingNewInstall(err, socketPathFixed())
 	case errors.As(err, &hbaStop):
 		return abortInstallRemovingNewInstall(err, "pg_hba.conf is fixed")
 	}
