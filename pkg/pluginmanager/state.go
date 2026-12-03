@@ -188,9 +188,8 @@ func (s *State) forceKill() error {
 // how long forceKill waits for the killed plugin manager to be gone; a variable so tests can shorten it
 var forceKillWait = 5 * time.Second
 
-// how long stop waits for the plugin manager to exit after it has been shut down, before it kills it;
-// a variable so tests can shorten it
-var pluginManagerExitWait = 5 * time.Second
+// how long stop waits for the plugin manager to exit after it has been shut down, before it kills it
+const pluginManagerExitWait = 5 * time.Second
 
 // waitForExit waits up to the timeout for the plugin manager process to be gone and returns whether it is.
 // A process that has exited but not been reaped (a zombie) counts as gone, as it does when stopping the database
