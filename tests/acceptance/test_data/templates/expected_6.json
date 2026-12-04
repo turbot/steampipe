@@ -122,7 +122,7 @@
     "integercolumn3": 2147483645,
     "integercolumn4": 92233720368547758,
     "integercolumn5": 922337203685477580,
-    "interval1": "1 year 2 mons 3 days ",
+    "interval1": "1 year 2 mons 3 days",
     "ipaddress": "192.168.0.0",
     "jsondata": {
      "customer": "John Doe",
