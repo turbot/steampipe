@@ -62,12 +62,20 @@ func formatInterval(interval pgtype.Interval) string {
 	} else if isBefore {
 		sb.WriteString("+")
 	}
-	sb.WriteString(fmt.Sprintf("%02d:%02d:%02d",
+	sb.WriteString(formatTimeOfDay(microseconds))
+	return sb.String()
+}
+
+// formatTimeOfDay writes a count of microseconds as Postgres writes the time part of an interval and a time of day:
+// HH:MM:SS, then the fractional seconds with trailing zeros removed. The hour is not wrapped, so a time of
+// 24:00:00, which Postgres allows, stays 24:00:00. The count is not negative: the caller writes the sign.
+func formatTimeOfDay(microseconds int64) string {
+	text := fmt.Sprintf("%02d:%02d:%02d",
 		microseconds/microsecondsPerHour,
 		microseconds%microsecondsPerHour/microsecondsPerMinute,
-		microseconds%microsecondsPerMinute/microsecondsPerSecond))
+		microseconds%microsecondsPerMinute/microsecondsPerSecond)
 	if fraction := microseconds % microsecondsPerSecond; fraction != 0 {
-		sb.WriteString(strings.TrimRight(fmt.Sprintf(".%06d", fraction), "0"))
+		text += strings.TrimRight(fmt.Sprintf(".%06d", fraction), "0")
 	}
-	return sb.String()
+	return text
 }

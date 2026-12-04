@@ -59,6 +59,25 @@ load ../helpers/steampipe_processes
   assert_success
 }
 
+# A time shows as psql shows it (issue #5262)
+@test "TIME keeps fractional seconds and 24:00:00" {
+  run steampipe query "select time '12:00:00.5' as half_second, time '23:59:59.999999' as last_microsecond, time '24:00:00' as end_of_day, time '15:30:45' as whole_seconds" --output json
+  echo "$output" | jq -e '.rows[0] == {"half_second": "12:00:00.5", "last_microsecond": "23:59:59.999999", "end_of_day": "24:00:00", "whole_seconds": "15:30:45"}'
+  assert_success
+}
+
+@test "TIME with table output" {
+  run steampipe query "select time '12:00:00.5' as half_second, time '24:00:00' as end_of_day"
+  assert_output --partial "12:00:00.5"
+  assert_output --partial "24:00:00"
+}
+
+@test "TIME NULL value" {
+  run steampipe query "select null::time as null_time" --output json
+  echo "$output" | jq -e '.rows[0].null_time == null'
+  assert_success
+}
+
 @test "INTERVAL displays correctly" {
   run steampipe query "select '1 year 2 months 3 days'::interval as interval_val"
   assert_output --partial "1 year 2 mons 3 days"

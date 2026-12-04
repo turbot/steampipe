@@ -423,7 +423,7 @@ func populateRow(columnValues []interface{}, cols []*pqueryresult.ColumnDef) ([]
 				}
 			case "TIME":
 				if t, ok := columnValue.(pgtype.Time); ok {
-					result[i] = time.UnixMicro(t.Microseconds).UTC().Format("15:04:05")
+					result[i] = formatTimeOfDay(t.Microseconds)
 				}
 			case "INTERVAL":
 				if interval, ok := columnValue.(pgtype.Interval); ok {
