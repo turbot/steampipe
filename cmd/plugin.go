@@ -478,7 +478,7 @@ func runPluginUpdateCmd(cmd *cobra.Command, args []string) {
 			ref := putils.NewImageRef(p)
 			isExists, _ := pplugin.Exists(ctx, p)
 			if isExists {
-				if strings.HasPrefix(ref.DisplayImageRef(), constants.SteampipeHubOCIBase) {
+				if canReportUpdate(ref) {
 					runUpdatesFor = append(runUpdatesFor, pluginVersions[ref.DisplayImageRef()])
 				} else {
 					error_helpers.ShowError(ctx, fmt.Errorf("cannot check updates for plugins not distributed via hub.steampipe.io, you should uninstall then reinstall the plugin to get the latest version"))
@@ -564,6 +564,12 @@ func runPluginUpdateCmd(cmd *cobra.Command, args []string) {
 
 	// a concluding blank line - since we always output multiple lines
 	fmt.Println() //nolint:forbidigo // acceptable
+}
+
+// canReportUpdate returns whether an installed plugin can be handed to the update command: one distributed via
+// hub.steampipe.io, or one pinned by digest, which is reported as pinned whichever registry it came from
+func canReportUpdate(ref *putils.ImageRef) bool {
+	return ref.IsDigest() || strings.HasPrefix(ref.DisplayImageRef(), constants.SteampipeHubOCIBase)
 }
 
 // splitPinnedPlugins separates the plugins pinned by an OCI digest from those which can be checked for an update.

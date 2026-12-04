@@ -447,9 +447,10 @@ NET_1_2_0_DIGEST="sha256:4652a1011f1062399a0e88becac8dbbf3a91320c232b8df98df0009
   run grep "net@$NET_1_2_0_DIGEST" $MY_TEST_COPY/config/net.spc
   assert_success
 
-  run steampipe query "select count(*) > 0 as has_tables from information_schema.tables where table_schema = 'net'" --output csv --install-dir $MY_TEST_COPY
+  # net_connection to a closed local port answers from the plugin with no network
+  run steampipe query "select address, protocol from net.net_connection where address = '127.0.0.1:1' and protocol = 'tcp'" --output csv --install-dir $MY_TEST_COPY
   assert_success
-  assert_output --partial "true"
+  assert_output --partial "127.0.0.1:1,tcp"
 }
 
 @test "plugin install by digest - a digest the registry does not hold fails and names the digest" {

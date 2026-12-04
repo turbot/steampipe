@@ -5,6 +5,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/turbot/pipe-fittings/v2/app_specific"
+	putils "github.com/turbot/pipe-fittings/v2/ociinstaller"
 	"github.com/turbot/pipe-fittings/v2/versionfile"
 )
 
@@ -49,4 +50,28 @@ func TestSplitPinnedPlugins(t *testing.T) {
 		assert.Equal(t, []*versionfile.InstalledVersion{latest, versioned}, toCheck)
 		assert.Empty(t, reports)
 	})
+}
+
+// updating a plugin by name works for one from the Hub, and for one pinned by digest from any registry
+func TestCanReportUpdate(t *testing.T) {
+	oldDisplay, oldActual := app_specific.DefaultImageRepoDisplayURL, app_specific.DefaultImageRepoActualURL
+	app_specific.DefaultImageRepoDisplayURL = "hub.steampipe.io"
+	app_specific.DefaultImageRepoActualURL = "ghcr.io/turbot/steampipe"
+	t.Cleanup(func() {
+		app_specific.DefaultImageRepoDisplayURL, app_specific.DefaultImageRepoActualURL = oldDisplay, oldActual
+	})
+
+	tests := map[string]bool{
+		"aws":                     true,
+		"turbot/aws@1.0.0":        true,
+		"net@" + pinnedTestDigest: true,
+		"ghcr.io/acme/plugins/net@" + pinnedTestDigest: true,
+		"ghcr.io/acme/plugins/net@1.0.0":               false,
+		"ghcr.io/acme/plugins/net":                     false,
+	}
+	for ref, want := range tests {
+		t.Run(ref, func(t *testing.T) {
+			assert.Equal(t, want, canReportUpdate(putils.NewImageRef(ref)))
+		})
+	}
 }
