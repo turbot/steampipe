@@ -418,6 +418,82 @@ load ../helpers/steampipe_processes
   rm config.spc
 }
 
+# net 1.2.0: a plugin image is one manifest for every platform, so this digest holds on Linux and macOS
+NET_1_2_0_DIGEST="sha256:4652a1011f1062399a0e88becac8dbbf3a91320c232b8df98df000990e0f1c03"
+
+@test "plugin install by digest" {
+  copy_install_directory
+
+  run steampipe plugin install net@$NET_1_2_0_DIGEST --progress=false --install-dir $MY_TEST_COPY
+  assert_success
+
+  # the install is recorded under the digest, with the version the image carries
+  recorded=$(jq -r '.plugins["hub.steampipe.io/plugins/turbot/net@sha256-'${NET_1_2_0_DIGEST#sha256:}'"].image_digest' $MY_TEST_COPY/plugins/versions.json)
+  assert_equal "$recorded" "$NET_1_2_0_DIGEST"
+
+  run steampipe plugin list --install-dir $MY_TEST_COPY
+  assert_success
+  assert_output --partial "net@sha256-${NET_1_2_0_DIGEST#sha256:}"
+  assert_output --partial "1.2.0"
+}
+
+@test "plugin install by digest - a connection using the digest queries the plugin" {
+  copy_install_directory
+
+  run steampipe plugin install net@$NET_1_2_0_DIGEST --progress=false --install-dir $MY_TEST_COPY
+  assert_success
+
+  # the default config the install wrote names the plugin by its digest
+  run grep "net@$NET_1_2_0_DIGEST" $MY_TEST_COPY/config/net.spc
+  assert_success
+
+  run steampipe query "select count(*) > 0 as has_tables from information_schema.tables where table_schema = 'net'" --output csv --install-dir $MY_TEST_COPY
+  assert_success
+  assert_output --partial "true"
+}
+
+@test "plugin install by digest - a digest the registry does not hold fails and names the digest" {
+  copy_install_directory
+  missing="sha256:0000000000000000000000000000000000000000000000000000000000000000"
+
+  run steampipe plugin install net@$missing --progress=false --install-dir $MY_TEST_COPY
+  assert_failure
+  assert_output --partial "$missing"
+  # nothing was installed
+  run jq -r '.plugins | length' $MY_TEST_COPY/plugins/versions.json
+  assert_output "0"
+}
+
+@test "plugin install by digest - a malformed digest fails and says the expected form" {
+  copy_install_directory
+
+  run steampipe plugin install net@sha256:abc --progress=false --install-dir $MY_TEST_COPY
+  assert_failure
+  assert_output --partial "sha256:<64 lowercase hex digits>"
+}
+
+@test "plugin update leaves a plugin pinned by digest as it is" {
+  copy_install_directory
+
+  run steampipe plugin install net@$NET_1_2_0_DIGEST --progress=false --install-dir $MY_TEST_COPY
+  assert_success
+  before=$(cat $MY_TEST_COPY/plugins/versions.json)
+
+  # by name, and with --all: both say it is pinned, neither contacts the update server
+  run steampipe plugin update net@$NET_1_2_0_DIGEST --progress=false --install-dir $MY_TEST_COPY
+  assert_success
+  assert_output --partial "Pinned by digest"
+  refute_output --partial "update server"
+
+  run steampipe plugin update --all --progress=false --install-dir $MY_TEST_COPY
+  assert_success
+  assert_output --partial "Pinned by digest"
+  refute_output --partial "update server"
+
+  # still installed, as it was
+  assert_equal "$(cat $MY_TEST_COPY/plugins/versions.json)" "$before"
+}
+
 # Custom function to create a copy of the install directory
 copy_install_directory() {
   MY_TEST_COPY="$BATS_TEST_TMPDIR/install_copy"
