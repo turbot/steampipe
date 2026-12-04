@@ -25,7 +25,7 @@ func startFakePostgresCmd(t *testing.T, socketDir string, port int, ignoreSignal
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command(testBinary, "-test.run=^TestFakePostgresServer$", "--", "-D", socketDir, "-p", strconv.Itoa(port)) //nolint:gosec // G204: this test binary
+	cmd := exec.Command(testBinary, "-test.run=^TestFakePostgresServer$", "--", "-D", socketDir, "-p", strconv.Itoa(port))
 	cmd.Env = append(os.Environ(), fakePostgresEnv+"=1", fakePostgresSocketDir+"="+socketDir)
 	if ignoreSignals {
 		cmd.Env = append(cmd.Env, fakePostgresIgnoreSignals+"=1")

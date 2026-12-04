@@ -125,8 +125,8 @@ func TestFakePostgresServer(t *testing.T) {
 		signal.Notify(stop, syscall.SIGTERM, syscall.SIGINT, syscall.SIGQUIT)
 		go func() {
 			<-stop
-			_ = os.Remove(socketPath)
-			_ = os.Remove(lockPath)
+			_ = os.Remove(socketPath) //nolint:gosec // G703: a path the test passed in through the environment
+			_ = os.Remove(lockPath)   //nolint:gosec // G703: a path the test passed in through the environment
 			os.Exit(0)
 		}()
 	}
