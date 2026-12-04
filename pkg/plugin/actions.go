@@ -49,10 +49,19 @@ func Remove(ctx context.Context, image string, pluginConnections map[string][]Pl
 	return &PluginRemoveReport{Connections: conns, Image: imageRef}, err
 }
 
+// InstallRef returns the image ref to install a resolved plugin from: the version tag (turbot/chaos:0.4.1),
+// or, for a plugin pinned by its OCI digest, the digest ref (turbot/net@sha256:<64 hex>)
+func InstallRef(resolved plugin.ResolvedPluginVersion) string {
+	if ociinstaller.NewImageRef(resolved.PluginName + "@" + resolved.Version).IsDigest() {
+		return resolved.PluginName + "@" + resolved.Version
+	}
+	return resolved.GetVersionTag()
+}
+
 // Install installs a plugin in the local file system
 func Install(ctx context.Context, plugin plugin.ResolvedPluginVersion, sub chan struct{}, baseImageRef string, mediaTypesProvider ociinstaller.MediaTypeProvider, opts ...ociinstaller.PluginInstallOption) (*ociinstaller.OciImage[*ociinstaller.PluginImage, *ociinstaller.PluginImageConfig], error) {
 	// Note: we pass the plugin info as strings here rather than passing the ResolvedPluginVersion struct as that causes circular dependency
-	image, err := ociinstaller.InstallPlugin(ctx, plugin.GetVersionTag(), plugin.Constraint, sub, baseImageRef, mediaTypesProvider, opts...)
+	image, err := ociinstaller.InstallPlugin(ctx, InstallRef(plugin), plugin.Constraint, sub, baseImageRef, mediaTypesProvider, opts...)
 	return image, err
 }
 

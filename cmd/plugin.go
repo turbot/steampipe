@@ -93,16 +93,17 @@ Examples:
 // Install a plugin
 func pluginInstallCmd() *cobra.Command {
 	var cmd = &cobra.Command{
-		Use:   "install [flags] [registry/org/]name[@version]",
+		Use:   "install [flags] [registry/org/]name[@version|@sha256:digest]",
 		Args:  cobra.ArbitraryArgs,
 		Run:   runPluginInstallCmd,
 		Short: "Install one or more plugins",
 		Long: `Install one or more plugins.
 
 Install a Steampipe plugin, making it available for queries and configuration.
-The plugin name format is [registry/org/]name[@version]. The default
+The plugin name format is [registry/org/]name[@version|@sha256:digest]. The default
 registry is hub.steampipe.io, default org is turbot and default version
-is latest. The name is a required argument.
+is latest. A plugin installed by digest is that exact image, and is never updated.
+The name is a required argument.
 
 Examples:
 
@@ -114,6 +115,9 @@ Examples:
 
   # Install a specific plugin version
   steampipe plugin install turbot/azure@0.1.0
+
+  # Install the exact plugin image with a digest. It is never updated
+  steampipe plugin install net@sha256:4652a1011f1062399a0e88becac8dbbf3a91320c232b8df98df000990e0f1c03
 
   # Hide progress bars during installation
   steampipe plugin install --progress=false aws
@@ -222,6 +226,9 @@ Example:
 	return cmd
 }
 
+// pluginPinnedByDigestMessage is the reason an update skips a plugin installed by its OCI digest
+const pluginPinnedByDigestMessage = "Pinned by digest, so it is not updated"
+
 var pluginInstallSteps = []string{
 	"Downloading",
 	"Installing Plugin",
@@ -288,10 +295,24 @@ func runPluginInstallCmd(cmd *cobra.Command, args []string) {
 		bar := createProgressBar(pluginName, progressBars)
 
 		ref := putils.NewImageRef(pluginName)
+		if err := ref.Validate(); err != nil {
+			// a malformed digest is refused before anything is sent to the registry or the Hub
+			reportChannel <- &pplugin.PluginInstallReport{
+				Plugin:         pluginName,
+				Skipped:        true,
+				SkipReason:     err.Error(),
+				IsUpdateReport: false,
+			}
+			installWaitGroup.Done()
+			continue
+		}
 		org, name, constraint := ref.GetOrgNameAndStream()
 		orgAndName := fmt.Sprintf("%s/%s", org, name)
 		var resolved pplugin.ResolvedPluginVersion
-		if ref.IsFromTurbotHub() {
+		if ref.IsDigest() {
+			// a digest names one exact image: there is no version to resolve, so the Hub is not asked
+			resolved = pplugin.NewResolvedPluginVersion(orgAndName, ref.Digest(), ref.Digest())
+		} else if ref.IsFromTurbotHub() {
 			rpv, err := pplugin.GetLatestPluginVersionByConstraint(ctx, state.InstallationID, org, name, constraint)
 			if err != nil || rpv == nil {
 				report := &pplugin.PluginInstallReport{
@@ -457,7 +478,7 @@ func runPluginUpdateCmd(cmd *cobra.Command, args []string) {
 			ref := putils.NewImageRef(p)
 			isExists, _ := pplugin.Exists(ctx, p)
 			if isExists {
-				if strings.HasPrefix(ref.DisplayImageRef(), constants.SteampipeHubOCIBase) {
+				if canReportUpdate(ref) {
 					runUpdatesFor = append(runUpdatesFor, pluginVersions[ref.DisplayImageRef()])
 				} else {
 					error_helpers.ShowError(ctx, fmt.Errorf("cannot check updates for plugins not distributed via hub.steampipe.io, you should uninstall then reinstall the plugin to get the latest version"))
@@ -480,6 +501,16 @@ func runPluginUpdateCmd(cmd *cobra.Command, args []string) {
 		// we have report for all
 		// this may happen if all given plugins are
 		// not installed
+		pplugin.PrintInstallReports(updateResults, true)
+		fmt.Println() //nolint:forbidigo // acceptable
+		return
+	}
+
+	// a plugin pinned by digest is the exact image asked for: report it as pinned, never check or update it
+	runUpdatesFor, pinnedReports := splitPinnedPlugins(runUpdatesFor)
+	updateResults = append(updateResults, pinnedReports...)
+	if len(runUpdatesFor) == 0 {
+		// nothing left to ask the update server about
 		pplugin.PrintInstallReports(updateResults, true)
 		fmt.Println() //nolint:forbidigo // acceptable
 		return
@@ -533,6 +564,35 @@ func runPluginUpdateCmd(cmd *cobra.Command, args []string) {
 
 	// a concluding blank line - since we always output multiple lines
 	fmt.Println() //nolint:forbidigo // acceptable
+}
+
+// canReportUpdate returns whether an installed plugin can be handed to the update command: one distributed via
+// hub.steampipe.io, or one pinned by digest, which is reported as pinned whichever registry it came from
+func canReportUpdate(ref *putils.ImageRef) bool {
+	return ref.IsDigest() || strings.HasPrefix(ref.DisplayImageRef(), constants.SteampipeHubOCIBase)
+}
+
+// splitPinnedPlugins separates the plugins pinned by an OCI digest from those which can be checked for an update.
+// It returns the plugins to check, and an update report for each pinned one saying it is pinned.
+func splitPinnedPlugins(installed []*versionfile.InstalledVersion) ([]*versionfile.InstalledVersion, []*pplugin.PluginInstallReport) {
+	pinned := make(map[*versionfile.InstalledVersion]struct{})
+	var reports []*pplugin.PluginInstallReport
+	for _, p := range pplugin.GetPinnedPlugins(installed) {
+		pinned[p] = struct{}{}
+		reports = append(reports, &pplugin.PluginInstallReport{
+			Plugin:         putils.NewImageRef(p.Name).GetFriendlyName(),
+			Skipped:        true,
+			SkipReason:     pluginPinnedByDigestMessage,
+			IsUpdateReport: true,
+		})
+	}
+	var toCheck []*versionfile.InstalledVersion
+	for _, p := range installed {
+		if _, isPinned := pinned[p]; !isPinned {
+			toCheck = append(toCheck, p)
+		}
+	}
+	return toCheck, reports
 }
 
 func doPluginUpdate(ctx context.Context, bar *uiprogress.Bar, pvr pplugin.PluginVersionCheckReport, wg *sync.WaitGroup, returnChannel chan *pplugin.PluginInstallReport) {
@@ -604,8 +664,10 @@ func installPlugin(ctx context.Context, resolvedPlugin pplugin.ResolvedPluginVer
 	if err != nil {
 		msg := ""
 		// used to build data for the plugin install report to be used for display purposes
-		_, name, constraint := putils.NewImageRef(resolvedPlugin.GetVersionTag()).GetOrgNameAndStream()
-		if isPluginNotFoundErr(err) {
+		installedRef := putils.NewImageRef(plugin.InstallRef(resolvedPlugin))
+		_, name, constraint := installedRef.GetOrgNameAndStream()
+		// the error for a digest names the digest: keep it, rather than reduce it to "Not found"
+		if isPluginNotFoundErr(err) && !installedRef.IsDigest() {
 			exitCode = constants.ExitCodePluginNotFound
 			msg = pconstants.InstallMessagePluginNotFound
 		} else {

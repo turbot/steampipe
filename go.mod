@@ -39,8 +39,8 @@ require (
 	github.com/spf13/viper v1.21.0
 	github.com/thediveo/enumflag/v2 v2.2.1
 	github.com/turbot/go-kit v1.3.1
-	github.com/turbot/pipe-fittings/v2 v2.10.0
-	github.com/turbot/terraform-components v0.0.0-20260326173411-f13124d16b98 // indirect
+	github.com/turbot/pipe-fittings/v2 v2.12.0
+	github.com/turbot/terraform-components v0.1.0 // indirect
 	github.com/zclconf/go-cty v1.20.0 // indirect
 	golang.org/x/exp v0.0.0-20261127181632-b10a66b71b35
 	golang.org/x/sync v0.25.0
