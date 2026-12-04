@@ -427,24 +427,7 @@ func populateRow(columnValues []interface{}, cols []*pqueryresult.ColumnDef) ([]
 				}
 			case "INTERVAL":
 				if interval, ok := columnValue.(pgtype.Interval); ok {
-					var sb strings.Builder
-					years := interval.Months / 12
-					months := interval.Months % 12
-					if years > 0 {
-						sb.WriteString(fmt.Sprintf("%d %s ", years, utils.Pluralize("year", int(years))))
-					}
-					if months > 0 {
-						sb.WriteString(fmt.Sprintf("%d %s ", months, utils.Pluralize("mon", int(months))))
-					}
-					if interval.Days > 0 {
-						sb.WriteString(fmt.Sprintf("%d %s ", interval.Days, utils.Pluralize("day", int(interval.Days))))
-					}
-					if interval.Microseconds > 0 {
-						d := time.Duration(interval.Microseconds) * time.Microsecond
-						formatStr := time.Unix(0, 0).UTC().Add(d).Format("15:04:05")
-						sb.WriteString(formatStr)
-					}
-					result[i] = sb.String()
+					result[i] = formatInterval(interval)
 				}
 
 			case "NUMERIC":
