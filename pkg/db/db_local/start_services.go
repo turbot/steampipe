@@ -239,11 +239,8 @@ func startDB(ctx context.Context, listenAddresses []string, port int, invoker co
 			// remove the state file if we are going back with an error
 			_ = removeRunningInstanceInfo()
 			// we are going back with an error
-			// if the process was started,
-			if postgresCmd != nil && postgresCmd.Process != nil {
-				// kill it
-				_ = postgresCmd.Process.Kill()
-			}
+			// if the process was started, stop it (so that it removes its socket and lock file)
+			stopPostgresAfterFailedStart(ctx, postgresCmd)
 		}
 	}()
 
@@ -320,6 +317,25 @@ func startDB(ctx context.Context, listenAddresses []string, port int, invoker co
 	putils.LogTime("postgresCmd end")
 	res.Status = ServiceStarted
 	return res
+}
+
+// stopPostgresAfterFailedStart stops the postgres that a start that then failed had started. Postgres is
+// stopped with the usual shutdown steps, so that it removes its own socket and lock file: a postgres that
+// is killed cannot, and its stale files stay in the socket directory (with STEAMPIPE_DATABASE_SOCKET_DIR
+// nothing ever starts in that directory again to replace them). Only a postgres that does not stop that
+// way is killed, so that a failed start never leaves a postgres process behind.
+func stopPostgresAfterFailedStart(ctx context.Context, postgresCmd *exec.Cmd) {
+	if postgresCmd == nil || postgresCmd.Process == nil {
+		return
+	}
+	process, err := psutils.NewProcess(int32(postgresCmd.Process.Pid)) //nolint:gosec // G115: an OS process ID, which never exceeds int32 range on any supported platform
+	if err == nil {
+		err = doThreeStepPostgresExit(ctx, process)
+	}
+	if err != nil {
+		log.Printf("[WARN] could not stop postgres after a failed start, killing it: %s", err)
+		_ = postgresCmd.Process.Kill()
+	}
 }
 
 func ensureService(ctx context.Context, databaseName string) error {
