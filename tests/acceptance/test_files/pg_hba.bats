@@ -318,6 +318,9 @@ EOF
   assert_output --partial "05-no-root.conf"
   [ "$took" -lt 60 ] || fail "the start took ${took}s"
   assert_no_postgres
+  # postgres was stopped, not killed, so it removed its own socket and lock file
+  [ ! -e "$HBA_DATA_DIR/.s.PGSQL.$PG_PORT" ] || fail "the failed start left its socket behind"
+  [ ! -e "$HBA_DATA_DIR/.s.PGSQL.$PG_PORT.lock" ] || fail "the failed start left its socket lock file behind"
 
   rm "$HBA_DIR/05-no-root.conf"
 }
