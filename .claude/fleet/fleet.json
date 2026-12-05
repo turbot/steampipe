@@ -26,7 +26,7 @@
       "pkg/db/db_local/pg_hba*"
     ]
   },
-  "releasePr": { "workflow": "shipyard-release.yml", "base": "main", "via": "router" },
+  "releasePr": { "workflow": "shipyard-release.yml", "base": "main", "via": "router", "autoMerge": true },
   "releasePrep": { "via": "router" },
   "chores": {
     "security-audit": {
