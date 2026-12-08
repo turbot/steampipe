@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -87,6 +88,14 @@ func listenForStartup(t *testing.T) (port int, logins <-chan startupLogin) {
 // the data directory, so root cannot connect to count the clients.
 func startOlderVersionService(t *testing.T, invoker constants.Invoker) (exited <-chan struct{}, logins <-chan startupLogin) {
 	t.Helper()
+	// an older version records no socket directory
+	return startServiceWithoutRootSocket(t, invoker, "")
+}
+
+// startServiceWithoutRootSocket is startOlderVersionService for a service whose state file records socketDir as
+// its socket directory, with no socket in it.
+func startServiceWithoutRootSocket(t *testing.T, invoker constants.Invoker, socketDir string) (exited <-chan struct{}, logins <-chan startupLogin) {
+	t.Helper()
 	if runtime.GOOS == "windows" {
 		t.Skip("the stand-in service is a re-exec of this test binary")
 	}
@@ -131,6 +140,7 @@ func startOlderVersionService(t *testing.T, invoker constants.Invoker) (exited <
 	t.Cleanup(func() { _ = service.Process.Kill() })
 	port, logins := listenForStartup(t)
 	info := newRunningDBInstanceInfo(&exec.Cmd{Process: &os.Process{Pid: service.Process.Pid}}, []string{"127.0.0.1"}, port, "steampipe", "service-password", invoker)
+	info.SocketDir = socketDir
 	if err := info.Save(); err != nil {
 		t.Fatal(err)
 	}
@@ -158,6 +168,29 @@ func TestGetClientCount_CountsAServiceAnOlderVersionStartedAsTheSteampipeUser(t 
 	// the stand-in drops every connection, so the count fails, and says why
 	if !errors.Is(err, errStartedByOlderVersion) {
 		t.Errorf("a failed count must say an older version started the service, got %v", err)
+	}
+}
+
+// A logout can remove $XDG_RUNTIME_DIR, and the socket of a service started with STEAMPIPE_DATABASE_SOCKET_DIR in it
+func TestGetClientCount_CountsAServiceWhoseSocketIsGoneAsTheSteampipeUser(t *testing.T) {
+	_, logins := startServiceWithoutRootSocket(t, constants.InvokerService, filepath.Join(shortTempDir(t), "gone"))
+
+	_, err := GetClientCount(context.Background())
+
+	select {
+	case login := <-logins:
+		if login.user != constants.DatabaseUser {
+			t.Errorf("the clients must be counted as %s, got %s", constants.DatabaseUser, login.user)
+		}
+	default:
+		t.Error("the clients of a service whose socket is gone must still be counted")
+	}
+	// the stand-in drops every connection, so the count fails, and says why
+	if !errors.Is(err, errRootSocketGone) || errors.Is(err, errStartedByOlderVersion) {
+		t.Errorf("a failed count must say the socket is gone, not that an older version started the service, got %v", err)
+	}
+	if strings.Contains(err.Error(), "version of Steampipe that started it") {
+		t.Errorf("the version that started the service cannot help: %v", err)
 	}
 }
 

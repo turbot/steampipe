@@ -3,6 +3,8 @@ package db_local
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"log"
 	"os"
 	"os/exec"
@@ -30,7 +32,10 @@ type RunningDBInstanceInfo struct {
 	Password                string            `json:"password"`
 	User                    string            `json:"user"`
 	Database                string            `json:"database"`
-	StructVersion           int64             `json:"struct_version"`
+	// SocketDir holds the unix socket that root connects through. Versions that did not record it put the
+	// socket in the data directory.
+	SocketDir     string `json:"socket_dir,omitempty"`
+	StructVersion int64  `json:"struct_version"`
 }
 
 func newRunningDBInstanceInfo(cmd *exec.Cmd, listenAddresses []string, port int, databaseName string, password string, invoker constants.Invoker) *RunningDBInstanceInfo {
@@ -45,10 +50,31 @@ func newRunningDBInstanceInfo(cmd *exec.Cmd, listenAddresses []string, port int,
 		Password:                password,
 		Database:                databaseName,
 		Invoker:                 invoker,
+		SocketDir:               socketDirFor(filepaths.GetDataLocation()),
 		StructVersion:           RunningDBStructVersion,
 	}
 
 	return dbState
+}
+
+// rootSocketDir is the directory that holds the unix socket of the running service: the one it was started with,
+// which a CLI without STEAMPIPE_DATABASE_SOCKET_DIR finds too, or the data directory for a service started by a
+// version that did not record it.
+func (r *RunningDBInstanceInfo) rootSocketDir() string {
+	if r.SocketDir != "" {
+		return r.SocketDir
+	}
+	return filepaths.GetDataLocation()
+}
+
+// checkRootSocket is for a root connection to the running service. A service whose state file records its socket
+// directory was started by a version that puts the socket there, so a missing socket was removed while it ran.
+func (r *RunningDBInstanceInfo) checkRootSocket() error {
+	err := checkRootSocket(r.rootSocketDir(), r.Port)
+	if r.SocketDir != "" && errors.Is(err, errStartedByOlderVersion) {
+		return fmt.Errorf("%w: %s was removed while the service ran, as a logout can remove $XDG_RUNTIME_DIR. Run `steampipe service stop`, then try again", errRootSocketGone, rootSocketPath(r.SocketDir, r.Port))
+	}
+	return err
 }
 
 func getListenAddresses(listenAddresses []string) []string {

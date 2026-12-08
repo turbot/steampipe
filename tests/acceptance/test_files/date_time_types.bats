@@ -59,9 +59,52 @@ load ../helpers/steampipe_processes
   assert_success
 }
 
+# A time shows as psql shows it (issue #5262)
+@test "TIME keeps fractional seconds and 24:00:00" {
+  run steampipe query "select time '12:00:00.5' as half_second, time '23:59:59.999999' as last_microsecond, time '24:00:00' as end_of_day, time '15:30:45' as whole_seconds" --output json
+  echo "$output" | jq -e '.rows[0] == {"half_second": "12:00:00.5", "last_microsecond": "23:59:59.999999", "end_of_day": "24:00:00", "whole_seconds": "15:30:45"}'
+  assert_success
+}
+
+@test "TIME with table output" {
+  run steampipe query "select time '12:00:00.5' as half_second, time '24:00:00' as end_of_day"
+  assert_output --partial "12:00:00.5"
+  assert_output --partial "24:00:00"
+}
+
+@test "TIME NULL value" {
+  run steampipe query "select null::time as null_time" --output json
+  echo "$output" | jq -e '.rows[0].null_time == null'
+  assert_success
+}
+
 @test "INTERVAL displays correctly" {
   run steampipe query "select '1 year 2 months 3 days'::interval as interval_val"
   assert_output --partial "1 year 2 mons 3 days"
+}
+
+# An interval shows as psql shows it (issue #5234)
+@test "INTERVAL keeps hours past 24, its sign and fractional seconds" {
+  run steampipe query "select interval '25:00:00' as long_interval, interval '-01:00:00' as negative_interval, interval '00:00:00.5' as fractional_interval, interval '-1 day +01:00:00' as mixed_signs" --output json
+  echo "$output" | jq -e '.rows[0] == {"long_interval": "25:00:00", "negative_interval": "-01:00:00", "fractional_interval": "00:00:00.5", "mixed_signs": "-1 days +01:00:00"}'
+  assert_success
+}
+
+@test "INTERVAL with no time part has no trailing space" {
+  run steampipe query "select '1 year 2 months 3 days'::interval as interval_val" --output json
+  echo "$output" | jq -e '.rows[0].interval_val == "1 year 2 mons 3 days"'
+  assert_success
+}
+
+@test "INTERVAL past 24 hours with table output" {
+  run steampipe query "select interval '3 days 100:00:00' as long_interval"
+  assert_output --partial "3 days 100:00:00"
+}
+
+@test "INTERVAL NULL value" {
+  run steampipe query "select null::interval as null_interval" --output json
+  echo "$output" | jq -e '.rows[0].null_interval == null'
+  assert_success
 }
 
 @test "Multiple date/time types together" {
