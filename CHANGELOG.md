@@ -1,3 +1,18 @@
+## [2.6.0] - 2026-12-08
+
+### What's new
+
+- Steampipe now starts from an install directory too deep for the database socket path: set `STEAMPIPE_DATABASE_SOCKET_DIR` to a short directory that only you can write to, such as one under `$XDG_RUNTIME_DIR`, and the socket goes there while the data stays in place. (#5255)
+- You can pin a plugin to an exact image with `steampipe plugin install net@sha256:<digest>`; `steampipe plugin update` reports it as pinned and never changes it. (#5268)
+
+### Bug fixes
+
+- A `steampipe query` session that cannot count the other sessions on exit now leaves the database service running instead of stopping it under them, and `steampipe service stop --force` now stops a plugin manager that does not answer. (#5256)
+- `steampipe service stop` and `steampipe service stop --force` now return within seconds in a container whose init process does not reap exited processes, where they used to wait forever. (#5259)
+- `steampipe query` now shows an interval as psql does: `interval '25:00:00'` shows `25:00:00`, not `01:00:00`, a negative interval keeps its sign, and fractional seconds stay. (#5265)
+- A start that fails after the database is up now shuts the database down cleanly, so it no longer leaves a stale `.s.PGSQL` socket and lock file, including in a `STEAMPIPE_DATABASE_SOCKET_DIR` directory. (#5266)
+- `steampipe query` now shows a `time` value as Postgres does, with its fractional seconds (`12:00:00.5`) and `24:00:00` kept as it is, where it used to drop the fraction and show `00:00:00`. (#5267)
+
 ## [2.5.5] - 2026-12-02
 
 ### Security
