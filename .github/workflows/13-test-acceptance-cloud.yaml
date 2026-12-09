@@ -107,8 +107,8 @@ jobs:
     # one means renaming the other. It has no path filter and no `if` that can skip it, so a push to develop always reports it.
     name: cloud-green
     needs: [cloud_test]
-    # Always runs, so a failed, cancelled or skipped cloud job fails it instead of leaving it skipped: a skipped check is not
-    # a passed one, and the release start would wait on it.
+    # Always runs, so a failed, cancelled or skipped cloud job fails it instead of leaving it skipped: the release start
+    # reads a skipped check as not passed.
     if: ${{ always() }}
     runs-on: ubuntu-latest
     permissions: {}
