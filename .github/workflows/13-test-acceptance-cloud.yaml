@@ -2,7 +2,8 @@ name: "13 - Test: Acceptance (cloud)"
 # The `cloud` and `snapshot` acceptance blocks need the Pipes test secrets. Pull requests never get them
 # (11-test-acceptance.yaml skips those blocks there), so these blocks run here, after each merge to develop.
 # The job uses the `cloud-tests` environment, which only develop and main can use, so the secrets reach merged code only.
-# A failure here is a red check on the merge commit. It does not gate a merge.
+# A failure here does not gate a merge, but it holds the next release: `cloud-green` below is the one check on each commit of
+# develop that passes only when both blocks passed, and .github/shipyard.yml names it as the `greenCheck` a release start needs.
 on:
   push:
     branches:
@@ -100,3 +101,26 @@ jobs:
           name: cloud-test-logs-${{ matrix.test_block }}
           path: ~/.steampipe/logs
           if-no-files-found: ignore
+
+  cloud_green:
+    # The one check the release start reads (`greenCheck` in .github/shipyard.yml). Its name is that setting's value: renaming
+    # one means renaming the other. It has no path filter and no `if` that can skip it, so a push to develop always reports it.
+    name: cloud-green
+    needs: [cloud_test]
+    # Always runs, so a failed, cancelled or skipped cloud job fails it instead of leaving it skipped: a skipped check is not
+    # a passed one, and the release start would wait on it.
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Check both cloud blocks passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          # Only `success` passes: the matrix result is `success` when `cloud` and `snapshot` both passed.
+          result=$(echo "$NEEDS" | jq -r '.cloud_test.result')
+          echo "cloud_test: $result"
+          if [ "$result" != "success" ]; then
+            echo "::error title=cloud-green::The cloud tests did not pass ($result), so this commit cannot start a release"
+            exit 1
+          fi

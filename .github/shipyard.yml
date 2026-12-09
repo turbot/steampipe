@@ -27,6 +27,10 @@ announce:
 # The install test on four Linux distros, started on develop with the release tag once the Release is published.
 afterShip:
   - 12-test-post-release-linux-distros.yaml
+# A release starts only from a commit of develop where this check passed. It is the `cloud-green` job of
+# 13-test-acceptance-cloud.yaml, which reports on every push to develop and passes only when both cloud blocks
+# (`cloud` and `snapshot`) passed. Pull requests do not need it.
+greenCheck: cloud-green
 # The audit record waits this long for the `ci` workflow's acceptance suite, as the old release-pr.yml did.
 checkWaitMinutes: 25
 notShipped:
