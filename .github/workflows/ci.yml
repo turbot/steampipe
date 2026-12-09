@@ -15,8 +15,8 @@ jobs:
 
   acceptance:
     uses: ./.github/workflows/11-test-acceptance.yaml
-    # The acceptance workflow's test suite step reads repository secrets.
-    secrets: inherit
+    # No `secrets:` here: a pull request run gets no cloud test secret, so the `cloud` and `snapshot` blocks skip.
+    # They run after each merge to develop (13-test-acceptance-cloud.yaml).
 
   ci:
     name: ci
