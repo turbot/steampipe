@@ -400,7 +400,7 @@ merge: build ──► tag + GitHub Release (archives, .deb, .rpm) ──► mer
                    └──► Linux distro test
 ```
 
-- `.github/shipyard.yml`: the whole release config: the kind (`go-cli`), the weekly cadence, the product, the Homebrew formula, the ask channel, the changelog page, the distro test after the ship and `notShipped`.
+- `.github/shipyard.yml`: the whole release config: the kind (`go-cli`), the weekly cadence, the product, the Homebrew formula, the ask channel, the changelog page and `notShipped`. The Linux distro test after the ship is `.github/workflows/test-shipped.yml`, which the router finds by that name.
 - `.github/workflows/shipyard-release.yml` (every release event) and `shipyard-pr.yml` (the Changelog line check): fixed files, the same in every repo, never edited.
 - `.github/workflows/ci.yml`: its `ci` job is the check `develop` requires, and the release PR's record runs it on the candidate.
 - A release that merged but did not ship (its ship job broke) is finished by a re-ship: `shipyard-release.yml` on `develop` with `action=reship`.
