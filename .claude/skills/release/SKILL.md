@@ -77,7 +77,7 @@ changes approves it. Merge with a merge commit.
 ship (build at the merge) ──► tag (tag, GitHub Release with the archives and packages) ──► merge-back PR into develop
                                 ├──► homebrew (turbot/homebrew-tap: steampipe.rb and steampipe@<version>.rb)
                                 ├──► page (steampipe.io: content/changelog/steampipe-cli-v<x-y-z>.md)
-                                └──► after-ship (12 - Test: Linux Distros (Post-release))
+                                └──► after-ship (test-shipped.yml: Linux distro install test)
 ```
 
 ```bash
