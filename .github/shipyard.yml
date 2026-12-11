@@ -27,7 +27,7 @@ announce:
 # The install test on four Linux distros, started on develop with the release tag once the Release is published.
 afterShip:
   - 12-test-post-release-linux-distros.yaml
-# The audit record waits this long for the `ci` workflow's acceptance suite, as the old release-pr.yml did.
+# The audit record waits this long for the `test-pr` workflow's acceptance suite, as the old release-pr.yml did.
 checkWaitMinutes: 25
 notShipped:
   - .ai/
