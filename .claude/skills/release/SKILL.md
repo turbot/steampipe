@@ -64,7 +64,7 @@ other account.
 ## 3. The release PR
 
 The router tests the candidate (`go test ./...`), builds a snapshot, installs it and writes the record. It also runs
-`test-pr.yml` (Test Linting and Build) on the PR's commit, the check `develop` requires (`ci`, which posts the result of `test-pr`). With a SHIP record, the record marks
+`test-pr.yml` on the PR's commit, the check `develop` requires (`test-pr`). With a SHIP record, the record marks
 the PR ready for review, starts the ask in #steampipe and starts the gate, which posts `shipyard/release` on the PR. `main`
 accepts the merge only when that check passes. One approver of `turbot/pipelings-release-approvers` who drove none of its
 changes approves it. Merge with a merge commit.
