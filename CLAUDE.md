@@ -407,7 +407,7 @@ merge: build ──► tag + GitHub Release (archives, .deb, .rpm) ──► mer
 
 - `.github/shipyard.yml`: the whole release config: the kind (`go-cli`), the weekly cadence, the product, the `greenCheck` (`cloud-green`, from `13-test-acceptance-cloud.yaml`: the release start uses the newest `develop` commit where it passed, and starts nothing when none has since the last release), the Homebrew formula, the ask channel, the changelog page and `notShipped`. The Linux distro test after the ship is `.github/workflows/test-shipped.yml`, which the router finds by that name.
 - `.github/workflows/shipyard-release.yml` (every release event) and `shipyard-pr.yml` (the Changelog line check): fixed files, the same in every repo, never edited.
-- `.github/workflows/test-pr.yml`: the PR test. Its `test-pr` job needs every test job in the file, and its `ci` job posts the same result for the check `develop` still requires. The release PR's record runs this file on the candidate.
+- `.github/workflows/test-pr.yml`: the PR test. Its `test-pr` job needs every test job in the file, and is the check the `develop` branch rule requires. The release PR's record runs this file on the candidate.
 - A release that merged but did not ship (its ship job broke) is finished by a re-ship: `shipyard-release.yml` on `develop` with `action=reship`.
 - A prerelease (`v2.6.0-beta.1`) is `shipyard-release.yml` on `main` with `action=prerelease`, started by a pipelings release approver.
 - A new FDW version is released in turbot/steampipe-postgres-fdw first, and `FdwVersion` in `pkg/constants/db.go` is bumped by a PR into `develop`.
