@@ -22,6 +22,8 @@ const (
 	fakePostgresEnv           = "FAKE_POSTGRES_SERVER"
 	fakePostgresIgnoreSignals = "FAKE_POSTGRES_IGNORE_SIGNALS"
 	fakePostgresPidFile       = "FAKE_POSTGRES_PID_FILE"
+	// fakePostgresSocketDir is the folder for the server's socket, when it is not the data directory
+	fakePostgresSocketDir = "FAKE_POSTGRES_SOCKET_DIR"
 	// fakePostgresRecordDir is a folder where the server writes the arguments it was started with ("args",
 	// one per line) and, when it was given an hba_file, the content that file had at start ("hba")
 	fakePostgresRecordDir = "FAKE_POSTGRES_RECORD_DIR"
@@ -103,9 +105,30 @@ func TestFakePostgresServer(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	listener, err := net.Listen("unix", filepath.Join(dataDir, ".s.PGSQL."+strconv.Itoa(port)))
+	socketDir := dataDir
+	if dir := os.Getenv(fakePostgresSocketDir); dir != "" {
+		socketDir = dir
+	}
+	socketPath := filepath.Join(socketDir, ".s.PGSQL."+strconv.Itoa(port))
+	listener, err := net.Listen("unix", socketPath)
 	if err != nil {
 		t.Fatal(err)
+	}
+	// like postgres, the server has a lock file beside its socket, and removes both when it is told to stop;
+	// a server that is killed leaves both behind
+	lockPath := socketPath + ".lock"
+	if err := os.WriteFile(lockPath, []byte(strconv.Itoa(os.Getpid())), 0600); err != nil { //nolint:gosec // G703: a path the test passed in through the environment
+		t.Fatal(err)
+	}
+	if os.Getenv(fakePostgresIgnoreSignals) == "" {
+		stop := make(chan os.Signal, 1)
+		signal.Notify(stop, syscall.SIGTERM, syscall.SIGINT, syscall.SIGQUIT)
+		go func() {
+			<-stop
+			_ = os.Remove(socketPath) //nolint:gosec // G703: a path the test passed in through the environment
+			_ = os.Remove(lockPath)   //nolint:gosec // G703: a path the test passed in through the environment
+			os.Exit(0)
+		}()
 	}
 	for {
 		conn, err := listener.Accept()

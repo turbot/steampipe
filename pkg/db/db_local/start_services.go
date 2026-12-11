@@ -30,6 +30,7 @@ import (
 	"github.com/turbot/steampipe/v2/pkg/filepaths"
 	"github.com/turbot/steampipe/v2/pkg/pluginmanager"
 	"github.com/turbot/steampipe/v2/pkg/statushooks"
+	"github.com/turbot/steampipe/v2/pkg/utils"
 )
 
 // StartResult is a pseudoEnum for outcomes of StartNewInstance
@@ -238,11 +239,8 @@ func startDB(ctx context.Context, listenAddresses []string, port int, invoker co
 			// remove the state file if we are going back with an error
 			_ = removeRunningInstanceInfo()
 			// we are going back with an error
-			// if the process was started,
-			if postgresCmd != nil && postgresCmd.Process != nil {
-				// kill it
-				_ = postgresCmd.Process.Kill()
-			}
+			// if the process was started, stop it (so that it removes its socket and lock file)
+			stopPostgresAfterFailedStart(ctx, postgresCmd)
 		}
 	}()
 
@@ -319,6 +317,25 @@ func startDB(ctx context.Context, listenAddresses []string, port int, invoker co
 	putils.LogTime("postgresCmd end")
 	res.Status = ServiceStarted
 	return res
+}
+
+// stopPostgresAfterFailedStart stops the postgres that a start that then failed had started. Postgres is
+// stopped with the usual shutdown steps, so that it removes its own socket and lock file: a postgres that
+// is killed cannot, and its stale files stay in the socket directory (with STEAMPIPE_DATABASE_SOCKET_DIR
+// nothing ever starts in that directory again to replace them). Only a postgres that does not stop that
+// way is killed, so that a failed start never leaves a postgres process behind.
+func stopPostgresAfterFailedStart(ctx context.Context, postgresCmd *exec.Cmd) {
+	if postgresCmd == nil || postgresCmd.Process == nil {
+		return
+	}
+	process, err := psutils.NewProcess(int32(postgresCmd.Process.Pid)) //nolint:gosec // G115: an OS process ID, which never exceeds int32 range on any supported platform
+	if err == nil {
+		err = doThreeStepPostgresExit(ctx, process)
+	}
+	if err != nil {
+		log.Printf("[WARN] could not stop postgres after a failed start, killing it: %s", err)
+		_ = postgresCmd.Process.Kill()
+	}
 }
 
 func ensureService(ctx context.Context, databaseName string) error {
@@ -669,10 +686,10 @@ func ensureTempTablePermissions(ctx context.Context, databaseName string, rootCl
 
 // kill all postgres processes that were started as part of steampipe (if any), whichever install directory
 // they belong to. Only `service stop --force` wants this: it stops every Steampipe service on the machine.
-func killInstanceIfAny(ctx context.Context) bool {
+func killInstanceIfAny(ctx context.Context) (bool, error) {
 	processes, err := FindAllSteampipePostgresInstances(ctx)
 	if err != nil {
-		return false
+		return false, err
 	}
 	return stopPostgresProcesses(ctx, processes)
 }
@@ -694,20 +711,29 @@ func killInstanceInDataDirIfAny(ctx context.Context, dataDir string) bool {
 			own = append(own, p)
 		}
 	}
-	return stopPostgresProcesses(ctx, own)
+	stopped, _ := stopPostgresProcesses(ctx, own)
+	return stopped
 }
 
-func stopPostgresProcesses(ctx context.Context, processes []*psutils.Process) bool {
+// stopPostgresProcesses stops each process, and reports whether there were any. The error names each process that
+// did not stop. A postgres main process is never sent SIGKILL (doThreeStepPostgresExit).
+func stopPostgresProcesses(ctx context.Context, processes []*psutils.Process) (bool, error) {
 	wg := sync.WaitGroup{}
-	for _, process := range processes {
+	errs := make([]error, len(processes))
+	for i, process := range processes {
 		wg.Add(1)
-		go func(p *psutils.Process) {
+		go func(i int, p *psutils.Process) {
 			defer wg.Done()
-			_ = doThreeStepPostgresExit(ctx, p)
-		}(process)
+			if err := doThreeStepPostgresExit(ctx, p); err != nil {
+				// a process that exited by itself since it was listed is stopped
+				if exists, _ := utils.PidExists(int(p.Pid)); exists {
+					errs[i] = err
+				}
+			}
+		}(i, process)
 	}
 	wg.Wait()
-	return len(processes) > 0
+	return len(processes) > 0, errors.Join(errs...)
 }
 
 // postgresDataDirArg returns the data directory a postgres command line was given: `-D dir`, `-Ddir`,

@@ -318,6 +318,9 @@ EOF
   assert_output --partial "05-no-root.conf"
   [ "$took" -lt 60 ] || fail "the start took ${took}s"
   assert_no_postgres
+  # postgres was stopped, not killed, so it removed its own socket and lock file
+  [ ! -e "$HBA_DATA_DIR/.s.PGSQL.$PG_PORT" ] || fail "the failed start left its socket behind"
+  [ ! -e "$HBA_DATA_DIR/.s.PGSQL.$PG_PORT.lock" ] || fail "the failed start left its socket lock file behind"
 
   rm "$HBA_DIR/05-no-root.conf"
 }
@@ -386,6 +389,34 @@ EOF
   assert_output --partial "Move $long_dir to a shorter path and set STEAMPIPE_INSTALL_DIR to it"
 
   # postgres did not start
+  run pgrep -f "$long_dir"
+  assert_failure
+  rm "$long_dir"
+}
+
+@test "STEAMPIPE_DATABASE_SOCKET_DIR starts an install whose socket path is too long, and puts the socket there" {
+  steampipe service stop
+  # the same install, through a link with a long name, as above
+  local long_dir="$BATS_FILE_TMPDIR/$(printf 'x%.0s' $(seq 100))"
+  ln -s "$STEAMPIPE_INSTALL_DIR" "$long_dir"
+  # missing: Steampipe makes it, private
+  local socket_dir="$BATS_FILE_TMPDIR/socket"
+
+  STEAMPIPE_INSTALL_DIR="$long_dir" STEAMPIPE_DATABASE_SOCKET_DIR="$socket_dir" STEAMPIPE_DATABASE_PASSWORD=$PG_PASSWORD run steampipe service start --database-port $PG_PORT
+  assert_success
+  run ls -ld "$socket_dir"
+  assert_output --regexp '^drwx------'
+  run ls -l "$socket_dir/.s.PGSQL.$PG_PORT"
+  assert_output --regexp '^srwx------'
+  [ ! -e "$HBA_DATA_DIR/.s.PGSQL.$PG_PORT" ]
+  run psql -w -h "$socket_dir" -p $PG_PORT -U root postgres -tAc "select 1"
+  assert_success
+
+  # the state file says where the socket is, so a CLI without the variable reaches it as root
+  run jq -r .socket_dir "$STEAMPIPE_INSTALL_DIR/internal/steampipe.json"
+  assert_output "$socket_dir"
+  STEAMPIPE_INSTALL_DIR="$long_dir" run steampipe service stop
+  assert_success
   run pgrep -f "$long_dir"
   assert_failure
   rm "$long_dir"

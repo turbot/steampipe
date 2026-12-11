@@ -1,3 +1,34 @@
+## [2.6.0] - 2026-12-08
+
+### What's new
+
+- Steampipe now starts from an install directory too deep for the database socket path: set `STEAMPIPE_DATABASE_SOCKET_DIR` to a short directory that only you can write to, such as one under `$XDG_RUNTIME_DIR`, and the socket goes there while the data stays in place. (#5255)
+- You can pin a plugin to an exact image with `steampipe plugin install net@sha256:<digest>`; `steampipe plugin update` reports it as pinned and never changes it. (#5268)
+
+### Bug fixes
+
+- A `steampipe query` session that cannot count the other sessions on exit now leaves the database service running instead of stopping it under them, and `steampipe service stop --force` now stops a plugin manager that does not answer. (#5256)
+- `steampipe service stop` and `steampipe service stop --force` now return within seconds in a container whose init process does not reap exited processes, where they used to wait forever. (#5259)
+- `steampipe query` now shows an interval as psql does: `interval '25:00:00'` shows `25:00:00`, not `01:00:00`, a negative interval keeps its sign, and fractional seconds stay. (#5265)
+- A start that fails after the database is up now shuts the database down cleanly, so it no longer leaves a stale `.s.PGSQL` socket and lock file, including in a `STEAMPIPE_DATABASE_SOCKET_DIR` directory. (#5266)
+- `steampipe query` now shows a `time` value as Postgres does, with its fractional seconds (`12:00:00.5`) and `24:00:00` kept as it is, where it used to drop the fraction and show `00:00:00`. (#5267)
+
+## [2.5.5] - 2026-12-02
+
+### Security
+
+- Compiled with Go 1.26.11, which fixes GO-2026-6859, an HTTP/1 server crash in net/http. (#5224)
+
+### What's new
+
+- Removes the `STEAMPIPE_DASHBOARD_START_TIMEOUT` setting, which Steampipe read but never used because dashboards run in Powerpipe; setting it had no effect and still has none. (#5222)
+
+### Bug fixes
+
+- `steampipe service status` now reports the service as not running when the database process has exited but is still a zombie, or when its recorded PID now belongs to a different process, and keeps the state when a live database's command line cannot be confirmed. (#5160)
+- Steampipe now reports an error when a schema query is interrupted partway through, so autocomplete cannot silently omit tables because of an incomplete schema read. (#5223)
+- `steampipe service stop` and connection refreshes now fail with the database's error when a query fails partway, instead of acting on the rows read so far. For example, `service stop` no longer stops a service whose count of connected clients was cut short. (#5231)
+
 ## [2.5.3] - 2026-11-24
 
 ### Security

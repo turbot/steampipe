@@ -1,11 +1,12 @@
 ---
 name: release
-description: Release steampipe through the shared release workflows - the FDW first when it changed, the prep file, the cut and the release PR, the approval, watching the ship (tag, Homebrew, steampipe.io page, distro test, merge-back), a re-ship, and the hand-over to the Pipes release.
+description: Release steampipe through the shared release workflows - the FDW first when it changed, the prep file, the cut and the release PR, the approval, watching the ship (tag, Homebrew, steampipe.io page, distro test, merge-back), a re-ship, a prerelease, and the hand-over to the Pipes release.
 ---
 
 # Release steampipe
 
-steampipe releases through Turbot's shared release workflows (turbot/shipyard-workflows, called at `v0`). Nobody types a
+steampipe releases through Turbot's shared release router (turbot/shipyard-workflows, called at `v0` from the fixed
+`.github/workflows/shipyard-release.yml`), with its whole config in `.github/shipyard.yml`. Nobody types a
 version, pushes a tag, edits `CHANGELOG.md` or opens a Homebrew or steampipe.io PR by hand. Every PR into `develop` that
 ships carries a `Changelog:` line, and those lines are the release's changelog.
 
@@ -43,35 +44,44 @@ The FDW repo is not on the shared release workflows yet: its tag is still pushed
 
 ## 2. Start and prep
 
-`release-start.yml` files a prep job (an issue labelled `agent:release`) on Tuesdays at 09:00 UTC when a shipped change
-waits, or when run by hand on `develop`. Dependency bumps alone start nothing, unless one fixes an advisory.
+The weekly start files a prep job (an issue labelled `agent:release`) on the pipelings area's weekly day when a shipped
+change waits (`cadence: weekly` in `.github/shipyard.yml`). Dependency bumps alone start nothing, unless one fixes an advisory.
+To start one before then, a person adds the `release:now` label to a PR merged into `develop` in the last 3 hours: the
+start files the prep job within the hour.
 
-Write the prep file with the skill the prep job names, for the commit it names. Then a person runs
-`prep.yml` with the file's content, and `release.yml` on `develop` with `commit` (the full id) and `prep-run` (the prep run's
-id). The cut makes `release/<version>` with the CHANGELOG section, and the fleet's release-PR hook then opens the release PR
-into `main` as the fleet App. Never open it by hand: the tag refuses a release PR from any other account.
+Write the prep file with the skill the prep job names, for the commit it names. Then a person hands it to the router, on
+`develop`, with the commit the prep job read:
+
+```bash
+gh workflow run shipyard-release.yml --repo turbot/steampipe --ref develop -f action=prep \
+  -f args="$(jq -cn --arg commit <commit> --slurpfile prep prep.json '{commit: $commit, prep: $prep[0]}')"
+```
+
+Its `prep` job takes the file and its `cut` job makes `release/<version>` with the CHANGELOG section; the fleet's release-PR
+hook then opens the release PR into `main` as the fleet App. Never open it by hand: the tag refuses a release PR from any
+other account.
 
 ## 3. The release PR
 
-`release-pr.yml` tests the candidate (`go test ./...`), builds a snapshot, installs it and writes the record. It also runs
-`ci.yml` (Test Linting and Build) on the PR's commit, the check `develop` requires. With a SHIP record, the record marks
-the PR ready for review. When the record run finishes, `ask.yml` starts and asks in #steampipe. `main` accepts the
-merge only when the record's `shipyard/release` status passes. One approver of `turbot/pipelings-release-approvers` who
-drove none of its changes approves it. Merge with a merge commit.
+The router tests the candidate (`go test ./...`), builds a snapshot, installs it and writes the record. It also runs
+`test-pr.yml` (Test Linting and Build) on the PR's commit, the check `develop` requires (`ci`, which posts the result of `test-pr`). With a SHIP record, the record marks
+the PR ready for review, starts the ask in #steampipe and starts the gate, which posts `shipyard/release` on the PR. `main`
+accepts the merge only when that check passes. One approver of `turbot/pipelings-release-approvers` who drove none of its
+changes approves it. Merge with a merge commit.
 
 ## 4. Watch the ship
 
-`ship.yml` runs on the merge:
+`shipyard-release.yml` runs on the merge:
 
 ```
-ship (build at the merge) ──► tag (tag, GitHub Release with the archives and packages, merge-back PR into develop)
+ship (build at the merge) ──► tag (tag, GitHub Release with the archives and packages) ──► merge-back PR into develop
                                 ├──► homebrew (turbot/homebrew-tap: steampipe.rb and steampipe@<version>.rb)
                                 ├──► page (steampipe.io: content/changelog/steampipe-cli-v<x-y-z>.md)
-                                └──► distros (12 - Test: Linux Distros (Post-release))
+                                └──► after-ship (test-shipped.yml: Linux distro install test)
 ```
 
 ```bash
-gh run list --repo turbot/steampipe --workflow ship.yml --limit 1
+gh run list --repo turbot/steampipe --workflow shipyard-release.yml --event push --branch main --limit 1
 gh release view v{x.y.z} --repo turbot/steampipe
 brew update && brew install turbot/tap/steampipe && steampipe --version
 ```
@@ -87,9 +97,24 @@ A failed `homebrew` or `page` job is finished by running it again; it writes not
 to its `main`; if the page job passed and the page is still not live, run the site's `Deploy steampipe.io` workflow from
 `main`.
 
-**A release merged but not shipped** (the ship job itself is broken): `main` takes only release PRs, so run `release.yml`
-on `develop` with `reship` (the version), `commit` (the tip of `main`) and `fixes` (the merge commits of the fix on
-`develop`). A fix that changes `.github/workflows/` cannot go in `fixes`: the cut says how to pick it by hand.
+**A release merged but not shipped** (the ship job itself is broken): `main` takes only release PRs, so run a re-ship on
+`develop`, with the version, the tip of `main` and the merge commits of the fix on `develop`:
+
+```bash
+gh workflow run shipyard-release.yml --repo turbot/steampipe --ref develop -f action=reship \
+  -f args='{"commit":"<tip of main>","reship":"<x.y.z>","fixes":"<fix commits, separated by spaces>"}'
+```
+
+A fix that changes `.github/workflows/` cannot go in `fixes`: the cut says how to pick it by hand.
+
+**A prerelease** (`v2.6.0-beta.1`) of the next version, from the tip of `develop`, with the same files a release carries and
+no commit, CHANGELOG section, PR, Homebrew update or steampipe.io page. Only a member of
+`turbot/pipelings-release-approvers` can start one, on `main`:
+
+```bash
+gh workflow run shipyard-release.yml --repo turbot/steampipe --ref main -f action=prerelease \
+  -f args='{"commit":"<tip of develop>","version":"2.6.0","pre":"beta"}'
+```
 
 ## 5. Hand over
 

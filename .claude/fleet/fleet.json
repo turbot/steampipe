@@ -12,7 +12,22 @@
     "psql"
   ],
   "secrets": {},
-  "releasePr": { "workflow": "release.yml", "base": "main" },
+  "merge": {
+    "personPaths": [
+      ".github/**",
+      ".claude/**",
+      "CLAUDE.md",
+      ".epics/*/epic.md",
+      ".epics/*/decisions.md",
+      ".epics/*/design/**",
+      ".goreleaser.yml",
+      "scripts/install.sh",
+      "pkg/ociinstaller/**",
+      "pkg/db/db_local/pg_hba*"
+    ]
+  },
+  "releasePr": { "workflow": "shipyard-release.yml", "base": "main", "via": "router", "autoMerge": true },
+  "releasePrep": { "via": "router" },
   "chores": {
     "security-audit": {
       "when": "mon week 3",

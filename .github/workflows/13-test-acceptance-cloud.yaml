@@ -1,0 +1,126 @@
+name: "13 - Test: Acceptance (cloud)"
+# The `cloud` and `snapshot` acceptance blocks need the Pipes test secrets. Pull requests never get them
+# (11-test-acceptance.yaml skips those blocks there), so these blocks run here, after each merge to develop.
+# The job uses the `cloud-tests` environment, which only develop and main can use, so the secrets reach merged code only.
+# A failure here does not gate a merge, but it holds the next release: `cloud-green` below is the one check on each commit of
+# develop that passes only when both blocks passed, and .github/shipyard.yml names it as the `greenCheck` a release start needs.
+on:
+  push:
+    branches:
+      - develop
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  STEAMPIPE_UPDATE_CHECK: false
+  STEAMPIPE_LOG: info
+
+jobs:
+  cloud_test:
+    name: Cloud test (${{ matrix.test_block }})
+    runs-on: ubuntu-latest
+    environment: cloud-tests
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        test_block:
+          - "cloud"
+          - "snapshot"
+    steps:
+      - name: Check the cloud test secrets are set
+        # A missing or empty secret fails the job: it must never pass with the cloud tests skipped.
+        env:
+          SPIPETOOLS_PG_CONN_STRING: ${{ secrets.SPIPETOOLS_PG_CONN_STRING }}
+          SPIPETOOLS_TOKEN: ${{ secrets.SPIPETOOLS_TOKEN }}
+        run: |
+          missing=0
+          for name in SPIPETOOLS_PG_CONN_STRING SPIPETOOLS_TOKEN; do
+            if [ -z "${!name}" ]; then
+              echo "::error title=cloud-tests::The $name secret is missing or empty in the cloud-tests environment"
+              missing=1
+            fi
+          done
+          exit $missing
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          # The job holds the Pipes test secrets, so it keeps no token in the checkout.
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: 1.26.11
+          # This job holds the Pipes test secrets, so it neither restores nor saves a cache.
+          cache: false
+
+      - name: Install GoReleaser
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          install-only: true
+
+      - name: Build Steampipe
+        # The same build 11-test-acceptance.yaml tests, as goreleaser produces it.
+        run: |
+          goreleaser release --clean --snapshot --parallelism 2 --config=.acceptance.goreleaser.yml
+          mkdir ~/build
+          tar -xf dist/steampipe_linux_amd64.tar.gz -C ~/build
+
+      - name: Set PATH
+        run: |
+          echo "PATH=$PATH:$HOME/build:$GITHUB_WORKSPACE/tests/acceptance/lib/bats-core/libexec" >> $GITHUB_ENV
+
+      - name: Go install jd
+        run: |-
+          go install github.com/josephburnett/jd@latest
+
+      - name: Install DB
+        run: |
+          STEAMPIPE_LOG_LEVEL=trace steampipe query "select 1"
+          steampipe plugin install chaos chaosdynamic --progress=false
+
+      - name: Run Test Suite
+        timeout-minutes: 15
+        # Only this step gets the secrets, with the check above.
+        env:
+          SPIPETOOLS_PG_CONN_STRING: ${{ secrets.SPIPETOOLS_PG_CONN_STRING }}
+          SPIPETOOLS_TOKEN: ${{ secrets.SPIPETOOLS_TOKEN }}
+        run: |
+          chmod +x $GITHUB_WORKSPACE/tests/acceptance/run.sh
+          $GITHUB_WORKSPACE/tests/acceptance/run.sh ${{ matrix.test_block }}.bats
+
+      - name: Save Test Suite Logs
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cloud-test-logs-${{ matrix.test_block }}
+          path: ~/.steampipe/logs
+          if-no-files-found: ignore
+
+  cloud_green:
+    # The one check the release start reads (`greenCheck` in .github/shipyard.yml). Its name is that setting's value: renaming
+    # one means renaming the other. It has no path filter and no `if` that can skip it, so a push to develop always reports it.
+    name: cloud-green
+    needs: [cloud_test]
+    # Always runs, so a failed, cancelled or skipped cloud job fails it instead of leaving it skipped: the release start
+    # reads a skipped check as not passed.
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Check both cloud blocks passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          # Only `success` passes: the matrix result is `success` when `cloud` and `snapshot` both passed.
+          result=$(echo "$NEEDS" | jq -r '.cloud_test.result')
+          echo "cloud_test: $result"
+          if [ "$result" != "success" ]; then
+            echo "::error title=cloud-green::The cloud tests did not pass ($result), so this commit cannot start a release"
+            exit 1
+          fi
