@@ -1,0 +1,59 @@
+name: "test-pr"
+# Runs the lint and acceptance workflows on a pull request. `test-pr` is the PR test's check: it needs every
+# test job here. A test job added to this file goes in its `needs:` and holds the PR from then on.
+# `make test-pr` runs the same checks on a laptop, except the ones that need a cloud account.
+# `ci` posts the same result as `test-pr`, because the `develop` branch rule still requires `ci`. It goes once the rule requires `test-pr`.
+# The release PR's record (shipyard-release.yml) runs this by file name, so it accepts workflow_dispatch.
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    uses: ./.github/workflows/10-test-lint.yaml
+
+  acceptance:
+    uses: ./.github/workflows/11-test-acceptance.yaml
+    # No `secrets:` here: a pull request run gets no cloud test secret, so the `cloud` and `snapshot` blocks skip.
+    # They run after each merge to develop (13-test-acceptance-cloud.yaml).
+
+  test-pr:
+    name: test-pr
+    needs: [lint, acceptance]
+    # Always runs, so a failed or cancelled job needed above fails it instead of leaving it skipped.
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check every job this gates
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          # A job skipped on purpose (a path filter) is fine; anything but success or skipped fails.
+          bad=$(echo "$NEEDS" | jq -r 'to_entries[] | select(.value.result != "success" and .value.result != "skipped") | "\(.key): \(.value.result)"')
+          if [ -n "$bad" ]; then
+            echo "::error title=test-pr::A job this gates did not pass"
+            echo "$bad"
+            exit 1
+          fi
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+
+  # The check the `develop` branch rule requires today. It needs only `test-pr`, so a test job added above is listed once, in
+  # `test-pr`, and both checks follow it.
+  ci:
+    name: ci
+    needs: [test-pr]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Post the result of test-pr
+        env:
+          RESULT: ${{ needs.test-pr.result }}
+        run: |
+          echo "test-pr: $RESULT"
+          if [ "$RESULT" != "success" ]; then
+            echo "::error title=ci::test-pr did not pass"
+            exit 1
+          fi

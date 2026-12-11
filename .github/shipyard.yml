@@ -1,6 +1,6 @@
 # How Steampipe releases, through the shared router (.github/workflows/shipyard-release.yml). It is a Go CLI: the merge of the
 # approved release PR builds it, tags it, publishes the GitHub Release with its files, writes the Homebrew formula and the
-# steampipe.io changelog page, and starts the Linux distro test. The build is goreleaser on the runner, with no cgo:
+# steampipe.io changelog page, and starts the Linux distro test (.github/workflows/test-shipped.yml). The build is goreleaser on the runner, with no cgo:
 # .goreleaser.yml makes the darwin .zip and linux .tar.gz archives and, through nfpm, the linux .deb and .rpm packages, and the
 # Release carries every file checksums.txt lists, and checksums.txt.
 kind: go-cli
@@ -28,7 +28,7 @@ announce:
 # 13-test-acceptance-cloud.yaml, which reports on every push to develop and passes only when both cloud blocks
 # (`cloud` and `snapshot`) passed. Pull requests do not need it.
 greenCheck: cloud-green
-# The audit record waits this long for the `ci` workflow's acceptance suite, as the old release-pr.yml did.
+# The audit record waits this long for the `test-pr` workflow's acceptance suite, as the old release-pr.yml did.
 checkWaitMinutes: 25
 notShipped:
   - .ai/
