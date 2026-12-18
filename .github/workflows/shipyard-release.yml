@@ -44,6 +44,6 @@ jobs:
     secrets:
       RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
       SHIPYARD_SLACK_BOT_TOKEN: ${{ secrets.SHIPYARD_SLACK_BOT_TOKEN }}
-      SHIPYARD_ORG_TOKEN: ${{ secrets.SHIPYARD_ORG_TOKEN }}
-      WEB_BUILDS_APP_PRIVATE_KEY: ${{ secrets.WEB_BUILDS_APP_PRIVATE_KEY }}
+      RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+      RELEASE_SIGNING_PASSPHRASE: ${{ secrets.RELEASE_SIGNING_PASSPHRASE }}
     uses: turbot/shipyard-workflows/.github/workflows/router.yml@v0
