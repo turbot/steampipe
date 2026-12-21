@@ -10,8 +10,9 @@
 # from source (Homebrew's dylibs carry the build host's minimum macOS version)
 # instead of using Homebrew's. It downloads the PostgreSQL source from
 # ftp.postgresql.org and, on macOS, OpenSSL and ICU from github.com, and
-# checks each against a pinned SHA-256. To build a different PostgreSQL
-# version only PG_VERSION changes.
+# checks each against a SHA-256 pinned in this script. To build a different
+# PostgreSQL version, pass it as PG_VERSION and add its line, with its
+# SHA-256, to the PG_SHA256 table below.
 #
 # Required tools: macOS - Xcode command line tools. Linux - build-essential,
 # flex, bison, curl, pkg-config, perl (shasum), libreadline-dev, zlib1g-dev,
@@ -21,7 +22,8 @@
 # Usage:
 #   scripts/build-embedded-pg.sh [PG_VERSION] [OUTPUT_DIR]
 #
-#   PG_VERSION   PostgreSQL source version, e.g. 14.24 (default) or 18.0
+#   PG_VERSION   PostgreSQL source version with a pinned SHA-256: 14.24
+#                (default) or 18.0
 #   OUTPUT_DIR   where to place the built tree + .txz (default: ./pg-build)
 #
 # Output: $OUTPUT_DIR/<prefix>/{bin,lib,share} and the packed archive named
@@ -34,6 +36,15 @@
 set -euo pipefail
 
 PG_VERSION="${1:-14.24}"
+# The SHA-256 of each PostgreSQL source tarball this script builds, pinned
+# like OPENSSL_SHA256 and ICU_SHA256 below. A new version's line takes the
+# value postgresql.org publishes in postgresql-<version>.tar.bz2.sha256,
+# confirmed against a second source such as Homebrew's formula for it.
+case "$PG_VERSION" in
+  14.24) PG_SHA256="a7fa7ed3d558172355f51406097a7bd4f6b473be80f311ef7cda96bf383d8897" ;;
+  18.0)  PG_SHA256="0d5b903b1e5fe361bca7aa9507519933773eb34266b1357c4e7780fdee6d6078" ;;
+  *) echo "ERROR: no pinned SHA-256 for PostgreSQL $PG_VERSION; add its line to the PG_SHA256 table in $0" >&2; exit 1 ;;
+esac
 OUTPUT_DIR="${2:-$(pwd)/pg-build}"
 # absolute, because the script cd's into the source tree before packing
 mkdir -p "$OUTPUT_DIR"
@@ -80,13 +91,16 @@ fetch_verified() {
 }
 
 # --- fetch + extract source (postgresql.org/ftp/source) ---
-# postgresql.org publishes the checksum next to each tarball.
-SRC_SHA="$(curl -fsSL --retry 3 "$SRC_URL.sha256" | awk '{print $1}')"
-if [[ ! "$SRC_SHA" =~ ^[0-9a-f]{64}$ ]]; then
-  echo "ERROR: could not read a SHA-256 from $SRC_URL.sha256 (got '$SRC_SHA')" >&2
+# The tarball is checked against the SHA-256 pinned above, not the one
+# postgresql.org publishes next to it, which comes from the same host. The
+# published one must still match the pin, so a re-issued tarball or a wrong
+# pin stops the build.
+SRC_PUBLISHED_SHA="$(curl -fsSL --retry 3 "$SRC_URL.sha256" | awk '{print $1}')"
+if [[ "$SRC_PUBLISHED_SHA" != "$PG_SHA256" ]]; then
+  echo "ERROR: the SHA-256 published at $SRC_URL.sha256 ('$SRC_PUBLISHED_SHA') differs from the one pinned for PostgreSQL $PG_VERSION ($PG_SHA256)" >&2
   exit 1
 fi
-fetch_verified "$SRC_URL" "$SRC_TARBALL" "$SRC_SHA"
+fetch_verified "$SRC_URL" "$SRC_TARBALL" "$PG_SHA256"
 rm -rf "$SRC_DIR"
 tar -xf "$SRC_TARBALL"
 cd "$SRC_DIR"
