@@ -34,7 +34,7 @@ func InstallFdw(ctx context.Context, dbLocation string) (string, error) {
 	imageDownloader := newFdwDownloader()
 
 	// download the blobs.
-	image, err := imageDownloader.Download(ctx, ociinstaller.NewImageRef(constants.FdwImageRef), ImageTypeFdw, tempDir.Path)
+	image, err := imageDownloader.Download(ctx, fdwImageRef(), ImageTypeFdw, tempDir.Path)
 	if err != nil {
 		return "", err
 	}

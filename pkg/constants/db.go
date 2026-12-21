@@ -34,7 +34,9 @@ const (
 	PostgresImageRef    = "ghcr.io/turbot/steampipe/db:14.24.0"
 	PostgresImageDigest = "sha256:2c6c69d1ea0de5cb9cab00faf6ac1f48893dbd6eb1084f9f73454f73294a25fb"
 
-	FdwImageRef       = "ghcr.io/turbot/steampipe/fdw:" + FdwVersion
+	FdwImageRef = "ghcr.io/turbot/steampipe/fdw:" + FdwVersion
+	// FdwImageDigest is the manifest digest of the FdwImageRef image
+	FdwImageDigest    = "sha256:b864204b51616df0a06921bb3b283ce9a7c2aff3ab37ebc92c9965e0ddb2a8f7"
 	FdwBinaryFileName = "steampipe_postgres_fdw.so"
 )
 

@@ -32,7 +32,7 @@ func InstallDB(ctx context.Context, dblocation string) (string, error) {
 	imageDownloader := newDbDownloader()
 
 	// Download the blobs
-	image, err := imageDownloader.Download(ctx, ociinstaller.NewImageRef(constants.PostgresImageRef), ImageTypeDatabase, tempDir.Path)
+	image, err := imageDownloader.Download(ctx, dbImageRef(), ImageTypeDatabase, tempDir.Path)
 	if err != nil {
 		return "", err
 	}
