@@ -31,9 +31,13 @@ func InstallDB(ctx context.Context, dblocation string) (string, error) {
 
 	imageDownloader := newDbDownloader()
 
-	// Download the blobs
-	image, err := imageDownloader.Download(ctx, dbImageRef(), ImageTypeDatabase, tempDir.Path)
+	// Download the blobs, by the image's pinned digest: an image pushed later under the same tag is refused
+	imageRef := dbImageRef()
+	image, err := imageDownloader.Download(ctx, imageRef, ImageTypeDatabase, tempDir.Path)
 	if err != nil {
+		return "", err
+	}
+	if err := checkPinnedVersion(imageRef, image.Config.Database.Version, constants.DatabaseVersion); err != nil {
 		return "", err
 	}
 

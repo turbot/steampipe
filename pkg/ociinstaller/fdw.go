@@ -33,9 +33,13 @@ func InstallFdw(ctx context.Context, dbLocation string) (string, error) {
 
 	imageDownloader := newFdwDownloader()
 
-	// download the blobs.
-	image, err := imageDownloader.Download(ctx, fdwImageRef(), ImageTypeFdw, tempDir.Path)
+	// download the blobs, by the image's pinned digest: an image pushed later under the same tag is refused
+	imageRef := fdwImageRef()
+	image, err := imageDownloader.Download(ctx, imageRef, ImageTypeFdw, tempDir.Path)
 	if err != nil {
+		return "", err
+	}
+	if err := checkPinnedVersion(imageRef, image.Config.Fdw.Version, constants.FdwVersion); err != nil {
 		return "", err
 	}
 

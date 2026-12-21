@@ -14,10 +14,11 @@ func (s *dbImage) Type() ociinstaller.ImageType {
 
 type dbImageConfig struct {
 	ociinstaller.OciConfigBase
+	// the image's config holds this under "db": { "db": { "version": "14.24.0", ... } }
 	Database struct {
 		Name         string `json:"name,omitempty"`
 		Organization string `json:"organization,omitempty"`
 		Version      string `json:"version"`
 		DBVersion    string `json:"dbVersion,omitempty"`
-	}
+	} `json:"db"`
 }

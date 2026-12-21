@@ -7,14 +7,14 @@ import (
 	"github.com/turbot/steampipe/v2/pkg/constants"
 )
 
-// dbImageRef is the ref InstallDB downloads
+// dbImageRef is the ref InstallDB downloads: the database image pinned by its manifest digest
 func dbImageRef() *ociinstaller.ImageRef {
-	return ociinstaller.NewImageRef(constants.PostgresImageRef)
+	return pinnedImageRef(constants.PostgresImageRef, constants.PostgresImageDigest)
 }
 
-// fdwImageRef is the ref InstallFdw downloads
+// fdwImageRef is the ref InstallFdw downloads: the FDW image pinned by its manifest digest
 func fdwImageRef() *ociinstaller.ImageRef {
-	return ociinstaller.NewImageRef(constants.FdwImageRef)
+	return pinnedImageRef(constants.FdwImageRef, constants.FdwImageDigest)
 }
 
 // pinnedImageRef returns the ref of the image tagged `ref` whose manifest digest is `digest`
