@@ -21,17 +21,17 @@ Steampipe is a command line tool. It starts an embedded PostgreSQL with a foreig
 ## Who can reach it from outside
 
 - **Other OS users on the same machine**: can reach the database over TCP on localhost, and read any file the install directory's modes allow.
-- **Other machines**: can reach the database only when the user sets `listen` to `network`. The default is `localhost`.
+- **Other machines**: can reach the database when it listens on a network address. `steampipe service start` listens on all interfaces by default (`--database-listen network`, which is `*`); a database started implicitly by `steampipe query` or `steampipe plugin` listens on `localhost` only. A remote client must pass `scram-sha-256` as the `steampipe` role.
 - **A registry, or whoever sits between it and the user**: supplies the database image, the FDW image and every plugin image.
 - **Whoever writes a config file or a workspace profile**: Steampipe takes its connections, options and token from there.
 - **A plugin author**: a plugin is code that runs as the user.
-- **A contributor's pull request**: runs in CI. It must never see a release or cloud secret.
+- **A contributor's pull request**: runs in CI. A pull request into `develop` must never see a release or cloud secret.
 
 ## Boundaries and their controls
 
 ### 1. Database and FDW image downloads
 
-The database and FDW arrive as OCI images from `ghcr.io/turbot/steampipe`. The registry host and path are constants in the binary, so a config file cannot point a database install somewhere else. The pull goes over TLS through the OCI client in pipe-fittings, which checks each blob it reads against the digest in the manifest. The install is atomic: files go to a staging directory first and are swapped in whole, so a download that fails part way leaves the old install in place. The digest of what was installed is recorded in the version file.
+The database and FDW arrive as OCI images from `ghcr.io/turbot/steampipe`. The registry host and path are constants in the binary, so a config file cannot point a database install somewhere else. The pull goes over TLS through the OCI client in pipe-fittings, which checks each blob it reads against the digest in the manifest. The database install is atomic: files go to a staging directory first and are swapped in whole, so a download that fails part way leaves the old install in place. The FDW files are moved in one by one. The digest of what was installed is recorded in the version file.
 
 Known gap: `PostgresImageDigest` decides when the database is reinstalled. The download is not compared to it, so the image is trusted as the registry serves the tag. A change that closes the gap updates this paragraph.
 
@@ -56,15 +56,19 @@ Anchors:
 
 ### 3. The local database socket and network listener
 
-Postgres listens on `localhost` by default. Its unix socket sits in the data directory (or the directory in `STEAMPIPE_DATABASE_SOCKET_DIR`, which Steampipe refuses if another user could write to it), with mode 0700, so only the user who runs Steampipe can open it. `pg_hba.conf` gives the `root` role access over that socket only. The `steampipe` role reaches the server over TCP from the same host without a password (`samehost trust`), and from any other address only with `scram-sha-256`. `CONNECT` is revoked from `PUBLIC` on `postgres` and `template1`, so the `steampipe` role reaches only its own database. Steampipe writes `pg_hba.conf` with a checksum, refuses to start the database if someone edited the file it wrote, and leaves a user's own file as it is. The generated passwords are written with mode 0600.
+Postgres listens on `localhost` when Steampipe starts it for a query, and on all interfaces when the user runs `steampipe service start` without `--database-listen local`. Its unix socket sits in the data directory (or the directory in `STEAMPIPE_DATABASE_SOCKET_DIR`, which Steampipe refuses if another user could write to it), with mode 0700, so only the user who runs Steampipe can open it. `pg_hba.conf` gives the `root` role access over that socket only. The `steampipe` role reaches the server over TCP from the same host without a password (`samehost trust`), and from any other address only with `scram-sha-256`. `CONNECT` is revoked from `PUBLIC` on `postgres` and `template1`, so the `steampipe` role reaches only its own database. Steampipe writes `pg_hba.conf` with a checksum, refuses to start the database if someone edited the file it wrote, and leaves a user's own file as it is. The generated passwords are written with mode 0600.
 
 TLS: the server generates a self-signed root and server certificate (the keys are written with mode 0600) and turns `ssl` on when both exist. If generation fails, Steampipe warns and serves without SSL. The `ssl_passphrase_command` reads the passphrase from the postgres environment, never from its command line, which any local user can read.
+
+Known gap: a `service start` database is reachable from the network by default, and the only control on a remote client is the `steampipe` role's password. A user who does not want that starts it with `--database-listen local`.
 
 Known gap: `samehost trust` means any local OS user can connect to the database over TCP as `steampipe`. Controls on the role's privileges, not on the connection, are what limit what such a user can do.
 
 Anchors:
 
-- `pkg/constants/db.go` contains `= "localhost"`
+- `cmd/service.go` contains `string(db_local.ListenTypeNetwork)`
+- `pkg/db/db_local/local_db_client.go` contains `StartListenType(ListenTypeLocal).ToListenAddresses()`
+- `pkg/constants/pg_hba.go` contains `host  all steampipe samehost trust`
 - `pkg/constants/pg_hba.go` contains `local all root      trust`
 - `pkg/constants/pg_hba.go` contains `host  all steampipe all      scram-sha-256`
 - `pkg/db/db_local/root_socket.go` contains `unix_socket_permissions=0700`
@@ -76,7 +80,7 @@ Anchors:
 
 ### 4. Pipes login and token storage
 
-`steampipe login` runs a web login, exchanges the code for a token, and saves it through pipe-fittings, which writes the token file with mode 0600. The token reaches a run from one of four places, later ones winning: the saved file, the default workspace profile, the `PIPES_TOKEN` environment variable, and an explicitly chosen workspace profile.
+`steampipe login` runs a web login, exchanges the code for a token, and saves it through pipe-fittings, which writes the token file with mode 0600. The token reaches a run from one of five places, later ones winning: the saved file, the default workspace profile, the `PIPES_TOKEN` environment variable, an explicitly chosen workspace profile, and the `--pipes-token` flag, which shows on the command line and in the process list.
 
 Anchors:
 
@@ -86,7 +90,7 @@ Anchors:
 
 ### 5. Config file loading
 
-Steampipe reads `.spc` files from its config directory and the workspace profile directory. They carry connection credentials, so Steampipe writes the files it creates there with mode 0600. A file that fails to parse is dropped with a warning naming it, and the other files still load. The connection config and the workspace profile folder are loaded by separate paths, and both drop a bad file.
+Steampipe reads `.spc` files from its config directory and the workspace profile directory. They carry connection credentials, so Steampipe writes the connection config files it creates with mode 0600. The sample workspace profile that pipe-fittings writes next to them has mode 0755 and holds no credentials. A file that fails to parse is dropped with a warning naming it, and the other files still load. The connection config and the workspace profile folder are loaded by separate paths, and both drop a bad file.
 
 Anchors:
 
@@ -107,7 +111,8 @@ Anchors:
 
 ### 7. CI workflows that hold release secrets
 
-- **Pull requests never get a release or cloud secret.** `test-pr.yml` and the test workflows it calls have `contents: read` and use no secret. The cloud acceptance blocks skip themselves on a pull request.
+- **A pull request into `develop` gets no release or cloud secret.** `test-pr.yml` and the test workflows it calls have `contents: read` and use no secret. The cloud acceptance blocks skip themselves on a pull request. `shipyard-pr.yml` runs on `pull_request_target` with a token scoped by its `permissions` and passes no secret.
+- **`shipyard-release.yml` does run on pull requests into `main` and `main-*`**, the release PR, and passes the four release secrets to the router there. What holds is that only people with write access can open a branch in this repo, GitHub withholds secrets from a `pull_request` run from a fork, and the router is pinned to `@v0` in a file nobody edits by hand.
 - **Cloud test secrets reach only merged code.** `13-test-acceptance-cloud.yaml` runs on pushes to `develop` in the `cloud-tests` environment, which only `develop` and `main` can use.
 - **Release secrets reach only the shared release router.** `shipyard-release.yml` starts with `permissions: {}`, grants a permission per job, passes the four release secrets by name to `turbot/shipyard-workflows` at `@v0`, and does not run for a push or dispatch by a bot, except three named bot accounts. The file is identical in every repo and is never edited by hand.
 - **Changes under `.github/` need a release approver.** `CODEOWNERS` names `@turbot/pipelings-release-approvers` for the folder.
