@@ -76,7 +76,7 @@ func checkThreatModel(root, model string) []string {
 				problems = append(problems, fmt.Sprintf("boundary %q: %v", b.title, err))
 				continue
 			}
-			data, err := os.ReadFile(path) //nolint:gosec // G304: the path comes from the checked-in model and anchorPath keeps it under root
+			data, err := os.ReadFile(path)
 			if err != nil {
 				problems = append(problems, fmt.Sprintf("boundary %q: anchor file %s cannot be read: %v", b.title, file, err))
 				continue
@@ -164,11 +164,11 @@ func TestThreatModel_FailsWhenAControlIsWeakened(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		src, err := os.ReadFile(srcPath) //nolint:gosec // G304, G703: anchorPath keeps the path under the repo
+		src, err := os.ReadFile(srcPath)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := os.MkdirAll(filepath.Dir(dst), 0o750); err != nil { //nolint:gosec // G703: anchorPath keeps the path under the temp dir
+		if err := os.MkdirAll(filepath.Dir(dst), 0o750); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.WriteFile(dst, src, 0o600); err != nil { //nolint:gosec // G703: anchorPath keeps the path under the temp dir
@@ -235,7 +235,10 @@ func TestThreatModel_FailsWhenTheModelIsIncomplete(t *testing.T) {
 
 func weakenFile(t *testing.T, root, file, from, to string) {
 	t.Helper()
-	path := filepath.Join(root, filepath.FromSlash(file))
+	path, err := anchorPath(root, file)
+	if err != nil {
+		t.Fatal(err)
+	}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
