@@ -60,7 +60,7 @@ Postgres listens on `localhost` when Steampipe starts it for a query, and on all
 
 TLS: the server generates a self-signed root and server certificate (the keys are written with mode 0600) and turns `ssl` on when both exist. If generation fails, Steampipe warns and serves without SSL. The `ssl_passphrase_command` reads the passphrase from the postgres environment, never from its command line, which any local user can read.
 
-Known gap: a `service start` database is reachable from the network by default, and the only control on a remote client is the `steampipe` role's password. A user who does not want that starts it with `--database-listen local`.
+Known gap: a `service start` database is reachable from the network by default, and the only control on a remote client is the `steampipe` role's password. A user who does not want that starts it with `--database-listen local`, or sets `listen` in the `options "database"` block of a config file.
 
 Known gap: `samehost trust` means any local OS user can connect to the database over TCP as `steampipe`. Controls on the role's privileges, not on the connection, are what limit what such a user can do.
 
