@@ -71,7 +71,12 @@ func checkThreatModel(root, model string) []string {
 		}
 		for _, a := range anchors {
 			file, text := a[1], a[2]
-			data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(file)))
+			path, err := anchorPath(root, file)
+			if err != nil {
+				problems = append(problems, fmt.Sprintf("boundary %q: %v", b.title, err))
+				continue
+			}
+			data, err := os.ReadFile(path) //nolint:gosec // G304: the path comes from the checked-in model and anchorPath keeps it under root
 			if err != nil {
 				problems = append(problems, fmt.Sprintf("boundary %q: anchor file %s cannot be read: %v", b.title, file, err))
 				continue
@@ -82,6 +87,14 @@ func checkThreatModel(root, model string) []string {
 		}
 	}
 	return problems
+}
+
+// anchorPath is the file an anchor names under root. An anchor may name only a file inside the repo.
+func anchorPath(root, file string) (string, error) {
+	if !filepath.IsLocal(filepath.FromSlash(file)) {
+		return "", fmt.Errorf("anchor file %q must be a path inside the repo", file)
+	}
+	return filepath.Join(root, filepath.FromSlash(file)), nil
 }
 
 type section struct{ title, body string }
@@ -143,15 +156,22 @@ func TestThreatModel_FailsWhenAControlIsWeakened(t *testing.T) {
 	// a copy of the tree holding only the files the model anchors on
 	root := t.TempDir()
 	for _, a := range anchorLine.FindAllStringSubmatch(model, -1) {
-		src, err := os.ReadFile(a[1])
+		srcPath, err := anchorPath(".", a[1])
 		if err != nil {
 			t.Fatal(err)
 		}
-		dst := filepath.Join(root, filepath.FromSlash(a[1]))
-		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		dst, err := anchorPath(root, a[1])
+		if err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(dst, src, 0o600); err != nil {
+		src, err := os.ReadFile(srcPath) //nolint:gosec // G304, G703: anchorPath keeps the path under the repo
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Dir(dst), 0o750); err != nil { //nolint:gosec // G703: anchorPath keeps the path under the temp dir
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(dst, src, 0o600); err != nil { //nolint:gosec // G703: anchorPath keeps the path under the temp dir
 			t.Fatal(err)
 		}
 	}
@@ -186,6 +206,13 @@ func TestThreatModel_FailsWhenTheModelIsIncomplete(t *testing.T) {
 		got := checkThreatModel(".", "")
 		expectProblem(t, got, "no boundary section")
 		expectProblem(t, got, "is not named in the Assets section")
+	})
+	t.Run("anchor outside the repo", func(t *testing.T) {
+		bad := strings.Replace(model, "- `cmd/login.go` contains `pipes.SaveToken(token)`", "- `../outside.go` contains `x`", 1)
+		if bad == model {
+			t.Fatal("the model changed shape: update this test")
+		}
+		expectProblem(t, checkThreatModel(".", bad), "must be a path inside the repo")
 	})
 	t.Run("boundary left out", func(t *testing.T) {
 		start := strings.Index(model, "### 6. ")
