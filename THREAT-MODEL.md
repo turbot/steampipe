@@ -12,8 +12,8 @@ Steampipe is a command line tool. It starts an embedded PostgreSQL with a foreig
 
 | Asset | Where it lives | Why it matters |
 |---|---|---|
-| Local database and its passwords | `~/.steampipe/db/`, and a password file in the install directory (mode 0600) | The database holds the query cache and the rows plugins fetched. The `root` and `steampipe` roles reach all of it, and `root` can change it. |
-| Pipes tokens | A token file written by `steampipe login`, or `PIPES_TOKEN`, or `cloud_token` in a workspace profile | Acts as the user on Turbot Pipes: reads workspaces and uploads snapshots. |
+| Local database and its passwords | `~/.steampipe/db/`, and a password file in the install directory (mode 0600) | A query against its foreign tables runs with the user's cloud credentials, so whoever can connect can read what those credentials can. It also holds any tables the user creates. Steampipe does not store fetched rows in it: the query cache sits in the memory of each plugin process. The `root` and `steampipe` roles reach all of the database, and `root` can change it. |
+| Pipes tokens | A token file written by `steampipe login`, or `PIPES_TOKEN`, or `pipes_token` in a workspace profile | Acts as the user on Turbot Pipes: reads workspaces and uploads snapshots. |
 | Connection credentials in config files | `~/.steampipe/config/*.spc`, and the cloud provider's own files and environment that plugins read | Hold access keys, tokens and passwords for the user's cloud accounts. |
 | The installed binaries | The database and FDW from `ghcr.io/turbot/steampipe`, and plugin binaries in `~/.steampipe/plugins/` | They run as the user, with the user's credentials in their environment. |
 | CI release secrets | `RELEASE_APP_PRIVATE_KEY`, `RELEASE_SIGNING_KEY`, `RELEASE_SIGNING_PASSPHRASE`, `SHIPYARD_SLACK_BOT_TOKEN`, and the cloud test secrets `SPIPETOOLS_TOKEN` and `SPIPETOOLS_PG_CONN_STRING` | They sign and publish the release every user installs, and open the cloud test workspace. |
@@ -90,7 +90,9 @@ Anchors:
 
 ### 5. Config file loading
 
-Steampipe reads `.spc` files from its config directory and the workspace profile directory. They carry connection credentials, so Steampipe writes the connection config files it creates with mode 0600. The sample workspace profile that pipe-fittings writes next to them has mode 0755 and holds no credentials. A file that fails to parse is dropped with a warning naming it, and the other files still load. The connection config and the workspace profile folder are loaded by separate paths, and both drop a bad file.
+Steampipe reads `.spc` files from its config directory and the workspace profile directory. They can carry connection credentials, so Steampipe creates its own default files, `default.spc` and `default.spc.sample`, with mode 0600. The sample workspace profile that pipe-fittings writes next to them has mode 0755 and holds no credentials. A file that fails to parse is dropped with a warning naming it, and the other files still load. The connection config and the workspace profile folder are loaded by separate paths, and both drop a bad file.
+
+Known gap: `steampipe plugin install` copies the plugin's sample `.spc` file into the config directory with the mode the file has in the plugin image, less the user's umask, and not 0600. Users add credentials to that file, so if the image ships it readable by all, another OS user on the machine can read them. A user can close this with `chmod 600` on the file. An install never overwrites a config file that is already there.
 
 Anchors:
 
