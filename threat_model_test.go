@@ -246,7 +246,7 @@ func weakenFile(t *testing.T, root, file, from, to string) {
 	if !strings.Contains(string(data), from) {
 		t.Fatalf("%s does not contain %q: update this test", file, from)
 	}
-	if err := os.WriteFile(path, []byte(strings.ReplaceAll(string(data), from, to)), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(strings.ReplaceAll(string(data), from, to)), 0o600); err != nil { //nolint:gosec // G703: anchorPath keeps the path under the temp dir
 		t.Fatal(err)
 	}
 }
