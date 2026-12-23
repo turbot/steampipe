@@ -51,12 +51,17 @@ func QueryResultToSnapshot[T queryresult.TimingContainer](ctx context.Context, r
 		return nil, err
 	}
 	dashboardName := fmt.Sprintf("custom.dashboard.sql_%s", hash)
-	// Build the snapshot data (use the new getData function to retrieve data)
+	// if the query failed partway through its rows, return the error rather than a partial snapshot
+	tablePanel, err := getPanelTable[T](ctx, result, resolvedQuery)
+	if err != nil {
+		return nil, err
+	}
+	// Build the snapshot data
 	snapshotData := &steampipeconfig.SteampipeSnapshot{
 		SchemaVersion: schemaVersion,
 		Panels: map[string]steampipeconfig.SnapshotPanel{
 			dashboardName:          getPanelDashboard[T](ctx, result, resolvedQuery),
-			"custom.table.results": getPanelTable[T](ctx, result, resolvedQuery),
+			"custom.table.results": tablePanel,
 		},
 		Inputs:     map[string]interface{}{},
 		Variables:  map[string]string{},
@@ -86,10 +91,14 @@ func getPanelDashboard[T queryresult.TimingContainer](ctx context.Context, resul
 	}
 }
 
-func getPanelTable[T queryresult.TimingContainer](ctx context.Context, result *queryresult.Result[T], resolvedQuery *modconfig.ResolvedQuery) *PanelData {
+func getPanelTable[T queryresult.TimingContainer](ctx context.Context, result *queryresult.Result[T], resolvedQuery *modconfig.ResolvedQuery) (*PanelData, error) {
 	hash, err := utils.Base36Hash(resolvedQuery.RawSQL, 8)
 	if err != nil {
-		return &PanelData{}
+		return nil, err
+	}
+	data, err := getData(ctx, result)
+	if err != nil {
+		return nil, err
 	}
 	dashboardName := fmt.Sprintf("custom.dashboard.sql_%s", hash)
 	// Build panel data with proper fields
@@ -103,8 +112,8 @@ func getPanelTable[T queryresult.TimingContainer](ctx context.Context, result *q
 		Properties: map[string]string{
 			"name": "results",
 		},
-		Data: getData(ctx, result),
-	}
+		Data: data,
+	}, nil
 }
 
 type snapshotPanelData struct {
@@ -119,7 +128,7 @@ func newSnapshotPanelData() *snapshotPanelData {
 	}
 }
 
-func getData[T queryresult.TimingContainer](ctx context.Context, result *queryresult.Result[T]) LeafData {
+func getData[T queryresult.TimingContainer](ctx context.Context, result *queryresult.Result[T]) (LeafData, error) {
 	jsonOutput := newSnapshotPanelData()
 	// Ensure columns are being added
 	if len(result.Cols) == 0 {
@@ -146,13 +155,13 @@ func getData[T queryresult.TimingContainer](ctx context.Context, result *queryre
 	// Call iterateResults and ensure rows are processed
 	_, err := querydisplay.IterateResults(result, rowFunc)
 	if err != nil {
-		error_helpers.ShowError(ctx, err)
+		return LeafData{}, err
 	}
 	// Return the full data (including columns and rows)
 	return LeafData{
 		Columns: jsonOutput.Columns,
 		Rows:    jsonOutput.Rows,
-	}
+	}, nil
 }
 
 func getLayout[T queryresult.TimingContainer](result *queryresult.Result[T], resolvedQuery *modconfig.ResolvedQuery) *steampipeconfig.SnapshotTreeNode {
