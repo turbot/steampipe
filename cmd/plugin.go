@@ -638,6 +638,15 @@ func createProgressBar(plugin string, parentProgressBars *uiprogress.Progress) *
 	return bar
 }
 
+// forwardProgress calls incr once for each message received on progress.
+// It returns when progress is closed and drained, so the goroutine running it
+// does not outlive the install it reports on.
+func forwardProgress(progress <-chan struct{}, incr func()) {
+	for range progress {
+		incr()
+	}
+}
+
 func installPlugin(ctx context.Context, resolvedPlugin pplugin.ResolvedPluginVersion, isUpdate bool, bar *uiprogress.Bar) *pplugin.PluginInstallReport {
 	// start a channel for progress publications from plugin.Install
 	progress := make(chan struct{}, 5)
@@ -645,14 +654,8 @@ func installPlugin(ctx context.Context, resolvedPlugin pplugin.ResolvedPluginVer
 		// close the progress channel
 		close(progress)
 	}()
-	go func() {
-		for {
-			// wait for a message on the progress channel
-			<-progress
-			// increment the progress bar
-			bar.Incr()
-		}
-	}()
+	// increment the progress bar for each message, until the progress channel is closed
+	go forwardProgress(progress, func() { bar.Incr() })
 	
 	skipConfig := viper.GetBool(pconstants.ArgSkipConfig)
 	// we should never install the config file for plugin updates; config files should only be installed during plugin install
