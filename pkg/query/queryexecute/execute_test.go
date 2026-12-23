@@ -7,7 +7,9 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/spf13/viper"
 	"github.com/stretchr/testify/assert"
+	pconstants "github.com/turbot/pipe-fittings/v2/constants"
 	"github.com/turbot/pipe-fittings/v2/modconfig"
 	pqueryresult "github.com/turbot/pipe-fittings/v2/queryresult"
 	"github.com/turbot/steampipe/v2/pkg/db/db_common"
@@ -171,6 +173,33 @@ func TestNeedSnapshot_DefaultValues(t *testing.T) {
 
 	// ASSERT: Should return false with default settings
 	assert.False(t, result, "needSnapshot should return false with default settings")
+}
+
+// streamErrorClient returns a result which streams one row and then fails
+type streamErrorClient struct {
+	mockClient
+}
+
+func (c *streamErrorClient) Execute(_ context.Context, _ string, _ ...any) (*queryresult.Result, error) {
+	result := queryresult.NewResult([]*pqueryresult.ColumnDef{{Name: "id", DataType: "integer"}})
+	go func() {
+		result.StreamRow([]interface{}{1})
+		result.StreamError(assert.AnError)
+		result.Close()
+	}()
+	return result, nil
+}
+
+func TestExecuteQueries_SnapshotStreamErrorIsFailure(t *testing.T) {
+	viper.Set(pconstants.ArgTiming, pconstants.ArgOff)
+	viper.Set(pconstants.ArgOutput, pconstants.OutputFormatSnapshot)
+	t.Cleanup(viper.Reset)
+
+	initData := createMockInitData(t)
+	initData.Client = &streamErrorClient{}
+	initData.Queries = []*modconfig.ResolvedQuery{{RawSQL: "select id from t", ExecuteSQL: "select id from t"}}
+
+	assert.Equal(t, 1, executeQueries(context.Background(), initData))
 }
 
 func TestShowBlankLineBetweenResults_DefaultValues(t *testing.T) {
