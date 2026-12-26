@@ -1,4 +1,9 @@
 #!/bin/sh
+{
+# The rest of this script is one group in braces. The shell reads a group up to its
+# closing brace before it runs any of it, so a download that stops early is a syntax
+# error and nothing runs. Without the group the shell would run the part that arrived.
+
 # TODO(everyone): Keep this script simple and easily auditable.
 
 set -e
@@ -111,3 +116,4 @@ if ! command -v $bin_dir/steampipe >/dev/null; then
 	exit 1
 fi
 
+}
