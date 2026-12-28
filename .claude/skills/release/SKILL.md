@@ -40,7 +40,14 @@ The FDW repo is not on the shared release workflows yet: its tag is still pushed
 6. FDW PRs: `v{fmaj}.{fmin}.x` into `develop`, titled `Merge branch 'v{fmaj}.{fmin}.x' into develop`, and
    into `main`, titled `Release steampipe-postgres-fdw v{f.x.y.z}` (the FDW repo asks for both each release).
 7. Set `FdwVersion = "{f.x.y.z}"` in `pkg/constants/db.go` by a PR into steampipe's `develop`, with a `Changelog:`
-   line, only once step 5 passes. It must merge before the prep in section 2 reads `develop`.
+   line, only once step 5 passes. It must merge before the prep in section 2 reads `develop`. The same PR sets
+   `FdwImageDigest` beside it to the new image's manifest digest, which
+   `docker manifest inspect --verbose ghcr.io/turbot/steampipe/fdw:{f.x.y.z}` prints as `Descriptor.digest`: steampipe
+   downloads the FDW by that digest, and with a stale one it fetches the old image and refuses it for its version.
+
+A new embedded Postgres version is the same: its PR sets `DatabaseVersion`, `PostgresImageRef` and
+`PostgresImageDigest` in `pkg/constants/db.go` together, the digest from
+`docker manifest inspect --verbose ghcr.io/turbot/steampipe/db:<version>`.
 
 ## 2. Start and prep
 

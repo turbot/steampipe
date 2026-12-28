@@ -410,5 +410,5 @@ merge: build ──► tag + GitHub Release (archives, .deb, .rpm) ──► mer
 - `.github/workflows/test-pr.yml`: the PR test. Its `test-pr` job needs every test job in the file, and is the check the `develop` branch rule requires. The release PR's record runs this file on the candidate.
 - A release that merged but did not ship (its ship job broke) is finished by a re-ship: `shipyard-release.yml` on `develop` with `action=reship`.
 - A prerelease (`v2.6.0-beta.1`) is `shipyard-release.yml` on `main` with `action=prerelease`, started by a pipelings release approver.
-- A new FDW version is released in turbot/steampipe-postgres-fdw first, and `FdwVersion` in `pkg/constants/db.go` is bumped by a PR into `develop`.
+- A new FDW version is released in turbot/steampipe-postgres-fdw first, and `FdwVersion` in `pkg/constants/db.go` is bumped by a PR into `develop`, which also sets `FdwImageDigest` to the new image's manifest digest: steampipe installs the FDW and the database only by the digests there (a new Postgres version sets `PostgresImageDigest` the same way).
 - The `.claude/skills/release` skill has the steps.
