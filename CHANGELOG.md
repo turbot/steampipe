@@ -1,3 +1,9 @@
+## [2.6.1] - 2026-12-29
+
+### Security
+
+- Steampipe now checks the embedded database and FDW images it downloads against the exact image each release was built with, and refuses any other image published under the same version. (#5294)
+
 ## [2.6.0] - 2026-12-08
 
 ### What's new
