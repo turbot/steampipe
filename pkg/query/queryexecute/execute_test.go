@@ -7,7 +7,9 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/spf13/viper"
 	"github.com/stretchr/testify/assert"
+	pconstants "github.com/turbot/pipe-fittings/v2/constants"
 	"github.com/turbot/pipe-fittings/v2/modconfig"
 	pqueryresult "github.com/turbot/pipe-fittings/v2/queryresult"
 	"github.com/turbot/steampipe/v2/pkg/db/db_common"
@@ -248,6 +250,47 @@ func TestExecuteQueries_NilClient(t *testing.T) {
 	// We expect 1 failure (the query should fail gracefully, not panic)
 	if failures != 1 {
 		t.Errorf("Expected 1 failure with nil client, got %d", failures)
+	}
+}
+
+// failingQueryClient fails any query whose SQL is "bad" and returns an empty result for the rest
+type failingQueryClient struct {
+	mockClient
+}
+
+func (c *failingQueryClient) Execute(_ context.Context, sql string, _ ...any) (*queryresult.Result, error) {
+	if sql == "bad" {
+		return nil, assert.AnError
+	}
+	result := queryresult.NewResult(nil)
+	result.Close()
+	return result, nil
+}
+
+func TestExecuteQueries_FailureCountKeptAcrossQueries(t *testing.T) {
+	viper.Set(pconstants.ArgTiming, pconstants.ArgOff)
+	viper.Set(pconstants.ArgOutput, pconstants.OutputFormatNone)
+	t.Cleanup(viper.Reset)
+
+	tests := map[string]struct {
+		queries []string
+		want    int
+	}{
+		"failure then success":  {queries: []string{"bad", "ok"}, want: 1},
+		"two failures":          {queries: []string{"bad", "bad"}, want: 2},
+		"success between fails": {queries: []string{"bad", "ok", "bad"}, want: 2},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			initData := createMockInitData(t)
+			initData.Client = &failingQueryClient{}
+			for _, sql := range tc.queries {
+				initData.Queries = append(initData.Queries, &modconfig.ResolvedQuery{ExecuteSQL: sql})
+			}
+
+			assert.Equal(t, tc.want, executeQueries(context.Background(), initData))
+		})
 	}
 }
 

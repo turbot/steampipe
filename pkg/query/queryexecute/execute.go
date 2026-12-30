@@ -110,11 +110,11 @@ func executeQueries(ctx context.Context, initData *query.InitData) int {
 	failures := 0
 	t := time.Now()
 
-	var err error
-
 	for i, q := range initData.Queries {
 		// if executeQuery fails it returns err, else it returns the number of rows that returned errors while execution
-		if err, failures = executeQuery(ctx, initData, q); err != nil {
+		err, rowErrors := executeQuery(ctx, initData, q)
+		failures += rowErrors
+		if err != nil {
 			failures++
 			error_helpers.ShowWarning(fmt.Sprintf("query %d of %d failed: %v", i+1, len(initData.Queries), error_helpers.DecodePgError(err)))
 			// if timing flag is enabled, show the time taken for the query to fail
