@@ -33,15 +33,23 @@ Steampipe is a command line tool. It starts an embedded PostgreSQL with a foreig
 
 The database and FDW arrive as OCI images from `ghcr.io/turbot/steampipe`. The registry host and path are constants in the binary, so a config file cannot point a database install somewhere else. The pull goes over TLS through the OCI client in pipe-fittings, which checks each blob it reads against the digest in the manifest. The database install is atomic: files go to a staging directory first and are swapped in whole, so a download that fails part way leaves the old install in place. The FDW files are moved in one by one. The digest of what was installed is recorded in the version file.
 
-Known gap: `PostgresImageDigest` decides when the database is reinstalled. The download is not compared to it, so the image is trusted as the registry serves the tag. A change that closes the gap updates this paragraph.
+Both images are pinned: the download asks for the manifest digest in `pkg/constants/db.go` (`PostgresImageDigest`, `FdwImageDigest`), not for the tag, so an image pushed later under the same tag is not installed. The installer then checks that the image's own version is the one the release expects, so a version bumped without its digest fails the install. The images carry no signature that Steampipe checks: a pin is only as good as the digest committed to the source, so a change to one is reviewed as a change to what every user installs. `PostgresImageDigest` also decides when the database is reinstalled.
 
 Anchors:
 
 - `pkg/constants/db.go` contains `ghcr.io/turbot/steampipe/db:14.24.0`
 - `pkg/constants/db.go` contains `"ghcr.io/turbot/steampipe/fdw:" + FdwVersion`
-- `pkg/ociinstaller/db.go` contains `NewImageRef(constants.PostgresImageRef)`
+- `pkg/ociinstaller/pinned_image_ref.go` contains `pinnedImageRef(constants.PostgresImageRef, constants.PostgresImageDigest)`
+- `pkg/ociinstaller/pinned_image_ref.go` contains `pinnedImageRef(constants.FdwImageRef, constants.FdwImageDigest)`
+- `pkg/ociinstaller/pinned_image_ref.go` contains `NewImageRef(ref + "@" + digest)`
+- `pkg/ociinstaller/db.go` contains `imageRef := dbImageRef()`
+- `pkg/ociinstaller/db.go` contains `imageDownloader.Download(ctx, imageRef, ImageTypeDatabase`
+- `pkg/ociinstaller/db.go` contains `checkPinnedVersion(imageRef, image.Config.Database.Version, constants.DatabaseVersion)`
 - `pkg/ociinstaller/db.go` contains `stagingDest := dest + ".staging"`
 - `pkg/ociinstaller/db.go` contains `v.EmbeddedDB.ImageDigest = string(image.OCIDescriptor.Digest)`
+- `pkg/ociinstaller/fdw.go` contains `imageRef := fdwImageRef()`
+- `pkg/ociinstaller/fdw.go` contains `imageDownloader.Download(ctx, imageRef, ImageTypeFdw`
+- `pkg/ociinstaller/fdw.go` contains `checkPinnedVersion(imageRef, image.Config.Fdw.Version, constants.FdwVersion)`
 - `pkg/ociinstaller/fdw.go` contains `v.FdwExtension.ImageDigest = string(image.OCIDescriptor.Digest)`
 
 ### 2. Plugin images from any registry
