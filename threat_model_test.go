@@ -187,6 +187,14 @@ func TestThreatModel_FailsWhenAControlIsWeakened(t *testing.T) {
 		weakenFile(t, root, "pkg/db/db_local/password.go", "0600", "0644")
 		expectProblem(t, checkThreatModel(root, model), "password.go no longer contains")
 	})
+	t.Run("database image downloaded by its tag", func(t *testing.T) {
+		weakenFile(t, root, "pkg/ociinstaller/db.go", "imageRef := dbImageRef()", "imageRef := ociinstaller.NewImageRef(constants.PostgresImageRef)")
+		expectProblem(t, checkThreatModel(root, model), "ociinstaller/db.go no longer contains")
+	})
+	t.Run("digest dropped from the pinned image ref", func(t *testing.T) {
+		weakenFile(t, root, "pkg/ociinstaller/pinned_image_ref.go", `ref + "@" + digest`, "ref")
+		expectProblem(t, checkThreatModel(root, model), "pinned_image_ref.go no longer contains")
+	})
 	t.Run("anchored file removed", func(t *testing.T) {
 		if err := os.Remove(filepath.Join(root, "pkg", "ociinstaller", "fdw.go")); err != nil {
 			t.Fatal(err)
