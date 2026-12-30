@@ -106,6 +106,29 @@ func TestRoundTripDataIntegrity_BasicData(t *testing.T) {
 	assert.Equal(t, len(testRows), rowCount, "All rows should be preserved in round-trip")
 }
 
+// TestQueryResultToSnapshot_StreamError tests that a query which fails partway through its rows
+// returns the error, rather than a snapshot of the rows read so far
+func TestQueryResultToSnapshot_StreamError(t *testing.T) {
+	cols := []*pqueryresult.ColumnDef{
+		{Name: "id", DataType: "integer"},
+	}
+	result := pqueryresult.NewResult(cols, queryresult.NewTimingResultStream())
+
+	go func() {
+		result.StreamRow([]interface{}{1})
+		result.StreamError(assert.AnError)
+		result.Close()
+	}()
+
+	resolvedQuery := &modconfig.ResolvedQuery{
+		RawSQL: "SELECT id FROM users",
+	}
+
+	snapshot, err := QueryResultToSnapshot(context.Background(), result, resolvedQuery, []string{"public"}, time.Now())
+	require.ErrorIs(t, err, assert.AnError)
+	assert.Nil(t, snapshot)
+}
+
 // TestRoundTripDataIntegrity_NullValues tests null value handling
 func TestRoundTripDataIntegrity_NullValues(t *testing.T) {
 	ctx := context.Background()
