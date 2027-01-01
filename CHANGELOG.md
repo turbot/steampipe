@@ -1,3 +1,10 @@
+## [2.6.2] - 2027-01-01
+
+### Security
+
+- Steampipe now checks the embedded database and FDW images it downloads against the exact image each release was built with, and refuses any other image published under the same version. (#5294)
+- Bump go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc from 1.47.0 to 1.48.0 in the go_modules group across 1 directory. (#5304)
+
 ## [2.6.0] - 2026-12-08
 
 ### What's new
