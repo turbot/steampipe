@@ -7,7 +7,7 @@ on:
       - main
       - "v*"
   workflow_dispatch:
-  # Pull requests run this through ci.yml, so it runs once per PR.
+  # Pull requests run this through test-pr.yml, so it runs once per PR.
   workflow_call:
 
 permissions:

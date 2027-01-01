@@ -257,9 +257,16 @@ tests/acceptance/run-local.sh
 
 # Run only the named files
 tests/acceptance/run-local.sh settings.bats
+
+# The PR test's checks that need no cloud account: unit tests, lint and the acceptance files that run on a pull request
+make test-pr
 ```
 
+`make test-pr` runs what `.github/workflows/test-pr.yml` runs on a pull request, minus the `cloud` and `snapshot` acceptance blocks, which need a Pipes account (they run after each merge to `develop`). Unlike CI, which builds a goreleaser snapshot, it builds the host binary only. It needs Go, network access to fetch the pinned `golangci-lint`, and free ports 9193 and 9293. Like the full `run-local.sh`, it includes `service`, `force_stop` and `ssl`, which stop every steampipe service on the machine.
+
 `run-local.sh` builds the checkout itself (Go required; it does not use a `steampipe` on your `PATH`) and gives each test file a fresh temporary install directory, warmed up as CI does (`steampipe plugin install chaos chaosdynamic`). This isolates tests from your real `~/.steampipe` installation: the runner itself only stops processes belonging to the installs it created. Some test files (`service`, `force_stop`, `ssl`) call `steampipe service stop --force`, which stops every steampipe service on the machine, so a run that includes them will stop a service of your own. Each file has a 15-minute limit (CI's); a file fails if a test fails, it times out, or it leaves a service running. It prints a per-file summary and exits non-zero if any file failed; per-file logs are kept in the temp directory named at the start of the output.
+
+In CI, a pull request run gets no cloud test secret, so the `cloud` and `snapshot` blocks skip there. They run after each merge to `develop` (`13-test-acceptance-cloud.yaml`, in the `cloud-tests` environment), where a missing secret fails the job. That workflow's `cloud-green` job reports one check on every commit of `develop`, passing only when both blocks passed, and a release starts only from a commit where it passed (`greenCheck` in `.github/shipyard.yml`).
 
 ### Local Development with Related Repos
 
@@ -398,10 +405,10 @@ merge: build ──► tag + GitHub Release (archives, .deb, .rpm) ──► mer
                    └──► Linux distro test
 ```
 
-- `.github/shipyard.yml`: the whole release config: the kind (`go-cli`), the weekly cadence, the product, the Homebrew formula, the ask channel, the changelog page, the distro test after the ship and `notShipped`.
+- `.github/shipyard.yml`: the whole release config: the kind (`go-cli`), the weekly cadence, the product, the `greenCheck` (`cloud-green`, from `13-test-acceptance-cloud.yaml`: the release start uses the newest `develop` commit where it passed, and starts nothing when none has since the last release), the Homebrew formula, the ask channel, the changelog page and `notShipped`. The Linux distro test after the ship is `.github/workflows/test-shipped.yml`, which the router finds by that name.
 - `.github/workflows/shipyard-release.yml` (every release event) and `shipyard-pr.yml` (the Changelog line check): fixed files, the same in every repo, never edited.
-- `.github/workflows/ci.yml`: its `ci` job is the check `develop` requires, and the release PR's record runs it on the candidate.
+- `.github/workflows/test-pr.yml`: the PR test. Its `test-pr` job needs every test job in the file, and is the check the `develop` branch rule requires. The release PR's record runs this file on the candidate.
 - A release that merged but did not ship (its ship job broke) is finished by a re-ship: `shipyard-release.yml` on `develop` with `action=reship`.
 - A prerelease (`v2.6.0-beta.1`) is `shipyard-release.yml` on `main` with `action=prerelease`, started by a pipelings release approver.
-- A new FDW version is released in turbot/steampipe-postgres-fdw first, and `FdwVersion` in `pkg/constants/db.go` is bumped by a PR into `develop`.
+- A new FDW version is released in turbot/steampipe-postgres-fdw first, and `FdwVersion` in `pkg/constants/db.go` is bumped by a PR into `develop`, which also sets `FdwImageDigest` to the new image's manifest digest: steampipe installs the FDW and the database only by the digests there (a new Postgres version sets `PostgresImageDigest` the same way).
 - The `.claude/skills/release` skill has the steps.

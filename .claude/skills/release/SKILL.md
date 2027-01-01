@@ -40,7 +40,14 @@ The FDW repo is not on the shared release workflows yet: its tag is still pushed
 6. FDW PRs: `v{fmaj}.{fmin}.x` into `develop`, titled `Merge branch 'v{fmaj}.{fmin}.x' into develop`, and
    into `main`, titled `Release steampipe-postgres-fdw v{f.x.y.z}` (the FDW repo asks for both each release).
 7. Set `FdwVersion = "{f.x.y.z}"` in `pkg/constants/db.go` by a PR into steampipe's `develop`, with a `Changelog:`
-   line, only once step 5 passes. It must merge before the prep in section 2 reads `develop`.
+   line, only once step 5 passes. It must merge before the prep in section 2 reads `develop`. The same PR sets
+   `FdwImageDigest` beside it to the new image's manifest digest, which
+   `docker manifest inspect --verbose ghcr.io/turbot/steampipe/fdw:{f.x.y.z}` prints as `Descriptor.digest`: steampipe
+   downloads the FDW by that digest, and with a stale one it fetches the old image and refuses it for its version.
+
+A new embedded Postgres version is the same: its PR sets `DatabaseVersion`, `PostgresImageRef` and
+`PostgresImageDigest` in `pkg/constants/db.go` together, the digest from
+`docker manifest inspect --verbose ghcr.io/turbot/steampipe/db:<version>`.
 
 ## 2. Start and prep
 
@@ -64,7 +71,7 @@ other account.
 ## 3. The release PR
 
 The router tests the candidate (`go test ./...`), builds a snapshot, installs it and writes the record. It also runs
-`ci.yml` (Test Linting and Build) on the PR's commit, the check `develop` requires. With a SHIP record, the record marks
+`test-pr.yml` on the PR's commit, the check `develop` requires (`test-pr`). With a SHIP record, the record marks
 the PR ready for review, starts the ask in #steampipe and starts the gate, which posts `shipyard/release` on the PR. `main`
 accepts the merge only when that check passes. One approver of `turbot/pipelings-release-approvers` who drove none of its
 changes approves it. Merge with a merge commit.
@@ -77,7 +84,7 @@ changes approves it. Merge with a merge commit.
 ship (build at the merge) ──► tag (tag, GitHub Release with the archives and packages) ──► merge-back PR into develop
                                 ├──► homebrew (turbot/homebrew-tap: steampipe.rb and steampipe@<version>.rb)
                                 ├──► page (steampipe.io: content/changelog/steampipe-cli-v<x-y-z>.md)
-                                └──► after-ship (12 - Test: Linux Distros (Post-release))
+                                └──► after-ship (test-shipped.yml: Linux distro install test)
 ```
 
 ```bash

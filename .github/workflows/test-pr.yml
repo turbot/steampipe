@@ -1,7 +1,8 @@
-name: "CI"
-# Runs the lint and acceptance workflows on a pull request. `ci` is the check develop requires: it needs every
-# other job here, so a repo that adds, renames or splits a test job never changes the rule.
-# The release PR's record (shipyard-release.yml) runs this by name, so it accepts workflow_dispatch.
+name: "test-pr"
+# Runs the lint and acceptance workflows on a pull request. `test-pr` is the PR test's check: it needs every
+# test job here. A test job added to this file goes in its `needs:` and holds the PR from then on.
+# `make test-pr` runs the same checks on a laptop, except the ones that need a cloud account.
+# The release PR's record (shipyard-release.yml) runs this by file name, so it accepts workflow_dispatch.
 on:
   pull_request:
   workflow_dispatch:
@@ -15,11 +16,11 @@ jobs:
 
   acceptance:
     uses: ./.github/workflows/11-test-acceptance.yaml
-    # The acceptance workflow's test suite step reads repository secrets.
-    secrets: inherit
+    # No `secrets:` here: a pull request run gets no cloud test secret, so the `cloud` and `snapshot` blocks skip.
+    # They run after each merge to develop (13-test-acceptance-cloud.yaml).
 
-  ci:
-    name: ci
+  test-pr:
+    name: test-pr
     needs: [lint, acceptance]
     # Always runs, so a failed or cancelled job needed above fails it instead of leaving it skipped.
     if: ${{ always() }}
@@ -32,7 +33,7 @@ jobs:
           # A job skipped on purpose (a path filter) is fine; anything but success or skipped fails.
           bad=$(echo "$NEEDS" | jq -r 'to_entries[] | select(.value.result != "success" and .value.result != "skipped") | "\(.key): \(.value.result)"')
           if [ -n "$bad" ]; then
-            echo "::error title=ci::A job this gates did not pass"
+            echo "::error title=test-pr::A job this gates did not pass"
             echo "$bad"
             exit 1
           fi

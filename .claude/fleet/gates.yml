@@ -36,6 +36,8 @@ never_run:
   - tests/acceptance/run-local.sh force_stop*
   - tests/acceptance/run-local.sh ssl*
   - steampipe service stop --force
+  # Runs every acceptance file CI runs, among them those three
+  - make test-pr
   # A real login writes credentials to the machine
   - steampipe login
 
